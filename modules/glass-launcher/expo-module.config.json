@@ -1,0 +1,12 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": [
+      "expo.modules.glasslauncher.GlassLauncherModule",
+      "expo.modules.glasslauncher.GlassSystemControlModule",
+      "expo.modules.glasslauncher.GlassNotificationsModule",
+      "expo.modules.glasslauncher.GlassWidgetsModule",
+      "expo.modules.glasslauncher.GlassGesturesModule"
+    ]
+  }
+}

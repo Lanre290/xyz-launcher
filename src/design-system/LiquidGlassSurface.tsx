@@ -1,0 +1,265 @@
+import React, { ComponentRef, useCallback, useRef, useState } from 'react';
+import {
+  Dimensions,
+  LayoutChangeEvent,
+  StyleProp,
+  StyleSheet,
+  View,
+  ViewStyle,
+} from 'react-native';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import {
+  Canvas,
+  Fill,
+  ImageShader,
+  Shader,
+} from '@shopify/react-native-skia';
+import {
+  GLASS_MATERIALS,
+  GlassMaterialVariant,
+  RADII,
+} from './tokens';
+import { BlurTargetRef, useGlassEnvironment } from './GlassBlurContext';
+import {
+  backdropModeToPresetIndex,
+  LIQUID_GLASS_PHOTO_EFFECT,
+  LIQUID_GLASS_PROCEDURAL_EFFECT,
+} from './liquidGlassShader';
+
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+export interface LiquidGlassSurfaceProps {
+  variant?: GlassMaterialVariant;
+  borderRadius?: number;
+  /**
+   * Enables real GPU SDF convex-lens edge refraction via Skia RuntimeShader.
+   * Use on primary wallpaper-backed surfaces (Dock, Widgets, Search Pill) for
+   * true Apple Liquid Glass bent-edge optics at 120 FPS.
+   */
+  refract?: boolean;
+  /**
+   * Enables real Android RenderEffect backdrop blur via expo-blur BlurView
+   * (used for crystal-clear overlays over live icons when refract is false).
+   */
+  blurEnabled?: boolean;
+  /** Optional explicit BlurTargetView ref; falls back to GlassEnvironmentProvider */
+  blurTarget?: BlurTargetRef;
+  style?: StyleProp<ViewStyle>;
+  contentStyle?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+}
+
+/**
+ * Apple iOS 26 Liquid Glass Surface:
+ *
+ * - Refractive Mode (refract = true): Single-pass Skia SkSL SDF lens shader that
+ *   renders a crystal-clear optical center (zero milky wash) + real curved-bezel
+ *   refraction bending wallpaper lines + subtle RGB chromatic dispersion +
+ *   razor-sharp 1px Fresnel specular rim.
+ * - Crystal-Clear Mode (refract = false): Un-milked tint="default" RenderEffect
+ *   blur + ultra-clear low-alpha glass body + crisp directional specular rim
+ *   (matching Reference #4).
+ */
+export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
+  ({
+    variant = 'clear',
+    borderRadius = RADII.card,
+    refract = false,
+    blurEnabled = true,
+    blurTarget,
+    style,
+    contentStyle,
+    children,
+  }) => {
+    const env = useGlassEnvironment();
+    const resolvedTarget = blurTarget ?? env.blurTarget;
+    const spec = GLASS_MATERIALS[variant];
+
+    const containerRef = useRef<ComponentRef<typeof View>>(null);
+    const [frame, setFrame] = useState({ x: 0, y: 0, width: 0, height: 0 });
+
+    const measureFrame = useCallback(
+      (e: LayoutChangeEvent) => {
+        if (!refract) return;
+        const { width, height } = e.nativeEvent.layout;
+        const node = containerRef.current;
+        if (node && typeof node.measureInWindow === 'function') {
+          node.measureInWindow((x: number, y: number, w: number, h: number) => {
+            setFrame((prev) =>
+              Math.abs(prev.x - x) < 1 &&
+              Math.abs(prev.y - y) < 1 &&
+              Math.abs(prev.width - (w || width)) < 1 &&
+              Math.abs(prev.height - (h || height)) < 1
+                ? prev
+                : { x, y, width: w || width, height: h || height }
+            );
+          });
+        } else {
+          setFrame((prev) => ({ ...prev, width, height }));
+        }
+      },
+      [refract]
+    );
+
+    const canRefract =
+      refract &&
+      env.backdropMode !== 'system-wallpaper' &&
+      frame.width > 0 &&
+      frame.height > 0 &&
+      (env.backdropMode === 'custom-photo'
+        ? Boolean(env.wallpaperImage && LIQUID_GLASS_PHOTO_EFFECT)
+        : Boolean(LIQUID_GLASS_PROCEDURAL_EFFECT));
+
+    if (refract) {
+      const effectiveRadius =
+        borderRadius >= RADII.pill
+          ? Math.min(frame.width, frame.height) / 2
+          : Math.min(
+              borderRadius,
+              Math.min(frame.width || borderRadius * 2, frame.height || borderRadius * 2) / 2
+            );
+
+      const usePhotoShader =
+        env.backdropMode === 'custom-photo' &&
+        env.wallpaperImage != null &&
+        LIQUID_GLASS_PHOTO_EFFECT != null;
+
+      return (
+        <View
+          ref={containerRef}
+          collapsable={false}
+          onLayout={measureFrame}
+          style={[
+            styles.container,
+            !canRefract && {
+              borderWidth: spec.rimWidth,
+              borderTopColor: spec.rimColors[0],
+              borderLeftColor: 'rgba(255, 255, 255, 0.48)',
+              borderRightColor: 'rgba(255, 255, 255, 0.24)',
+              borderBottomColor: spec.rimColors[3],
+            },
+            { borderRadius: effectiveRadius || borderRadius },
+            style,
+          ]}
+        >
+          {canRefract && (
+            <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Fill>
+                {usePhotoShader && env.wallpaperImage ? (
+                  <Shader
+                    source={LIQUID_GLASS_PHOTO_EFFECT!}
+                    uniforms={{
+                      imageSize: [
+                        env.wallpaperImage.width(),
+                        env.wallpaperImage.height(),
+                      ],
+                      cardSize: [frame.width, frame.height],
+                      cardOrigin: [frame.x, frame.y],
+                      screenSize: [SCREEN_WIDTH, SCREEN_HEIGHT],
+                      radius: effectiveRadius,
+                      parallaxX: 0,
+                      tintAlpha: spec.shaderTintAlpha,
+                    }}
+                  >
+                    <ImageShader
+                      image={env.wallpaperImage}
+                      fit="fill"
+                      x={0}
+                      y={0}
+                      width={env.wallpaperImage.width()}
+                      height={env.wallpaperImage.height()}
+                    />
+                  </Shader>
+                ) : (
+                  <Shader
+                    source={LIQUID_GLASS_PROCEDURAL_EFFECT!}
+                    uniforms={{
+                      cardSize: [frame.width, frame.height],
+                      cardOrigin: [frame.x, frame.y],
+                      screenSize: [SCREEN_WIDTH, SCREEN_HEIGHT],
+                      radius: effectiveRadius,
+                      preset: backdropModeToPresetIndex(env.backdropMode),
+                      parallaxX: 0,
+                      tintAlpha: spec.shaderTintAlpha,
+                    }}
+                  />
+                )}
+              </Fill>
+            </Canvas>
+          )}
+          <View style={[styles.content, contentStyle]}>{children}</View>
+        </View>
+      );
+    }
+
+    // Crystal-Clear Glass Path (no milky white tint — preserves rich underlying colors)
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            borderRadius,
+            borderWidth: spec.rimWidth,
+            borderTopColor: spec.rimColors[0],
+            borderLeftColor: 'rgba(255, 255, 255, 0.50)',
+            borderRightColor: 'rgba(255, 255, 255, 0.24)',
+            borderBottomColor: spec.rimColors[3],
+          },
+          style,
+        ]}
+      >
+        {blurEnabled && resolvedTarget && (
+          <BlurView
+            blurTarget={resolvedTarget}
+            blurMethod="dimezisBlurViewSdk31Plus"
+            intensity={spec.blurIntensity}
+            blurReductionFactor={spec.blurReduction}
+            tint="default"
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        )}
+
+        <LinearGradient
+          colors={spec.fillColors}
+          locations={[0, 0.5, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        <LinearGradient
+          colors={[spec.innerGlowColor, 'rgba(255, 255, 255, 0)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.35 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        <LinearGradient
+          colors={['rgba(255, 255, 255, 0)', spec.bottomCausticColor]}
+          start={{ x: 0.5, y: 0.72 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        <View style={[styles.content, contentStyle]}>{children}</View>
+      </View>
+    );
+  }
+);
+
+const styles = StyleSheet.create({
+  container: {
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+  },
+  content: {
+    position: 'relative',
+    zIndex: 1,
+  },
+});

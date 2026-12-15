@@ -1,0 +1,7 @@
+{
+  "name": "glass-launcher",
+  "version": "0.1.0",
+  "description": "Native Android launcher module for Project Glass",
+  "main": "src/index.ts",
+  "private": true
+}
