@@ -28,13 +28,19 @@ import {
   loadPhotoMemories,
   loadQuickNote,
   loadTodos,
-  loadWeatherCity,
   savePhotoMemories,
   saveQuickNote,
   saveTodos,
   TodoItem,
   WidgetItemConfig,
 } from '../../services/widgetService';
+import {
+  getLiveWeather,
+  subscribeWeatherChanged,
+  weatherCodeToDisplay,
+  WeatherSnapshot,
+} from '../../services/weatherService';
+import { WeatherCityPickerModal } from './WeatherCityPickerModal';
 import { hapticLight, hapticSelection } from '../../animations/springs';
 
 export interface WidgetRenderContext {
@@ -174,63 +180,66 @@ const AnalogClockWidget: React.FC<{ accent: string }> = ({ accent }) => {
   );
 };
 
-/* 3. Weather (Open-Meteo, no API key required) */
+/* 3. Weather (Open-Meteo, no API key required — tap to search & save any city) */
 const WeatherWidget: React.FC = () => {
-  const [city, setCity] = useState('Lagos');
-  const [temp, setTemp] = useState<number | null>(null);
-  const [hi, setHi] = useState<number | null>(null);
-  const [lo, setLo] = useState<number | null>(null);
-  const [code, setCode] = useState<number>(1);
+  const [snap, setSnap] = useState<WeatherSnapshot | null>(null);
+  const [pickerVisible, setPickerVisible] = useState(false);
 
   useEffect(() => {
     let active = true;
-    loadWeatherCity().then(async (saved) => {
-      if (!active) return;
-      setCity(saved.name);
-      try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${saved.latitude}&longitude=${saved.longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
-        const res = await fetch(url);
-        const json = await res.json();
-        if (!active) return;
-        if (typeof json?.current?.temperature_2m === 'number') {
-          setTemp(Math.round(json.current.temperature_2m));
-          setCode(json.current.weather_code ?? 1);
-        }
-        if (Array.isArray(json?.daily?.temperature_2m_max)) {
-          setHi(Math.round(json.daily.temperature_2m_max[0]));
-          setLo(Math.round(json.daily.temperature_2m_min[0]));
-        }
-      } catch {
-        // Offline fallback gracefully shows dash
-      }
-    });
+    const refresh = (force = false) => {
+      getLiveWeather(force)
+        .then((res) => {
+          if (active && res) setSnap(res);
+        })
+        .catch(() => {});
+    };
+    refresh(false);
+    const unsub = subscribeWeatherChanged(() => refresh(true));
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 
-  const meta = weatherCodeToMeta(code);
+  const meta = weatherCodeToDisplay(snap?.code ?? 1);
 
   return (
-    <View style={styles.widgetFill}>
-      <View style={styles.rowBetween}>
-        <Text style={styles.cardTitle} numberOfLines={1}>
-          {city}
-        </Text>
-        <Ionicons name={meta.icon} size={20} color="#FDE047" />
-      </View>
-      <Text style={styles.bigTemp}>{temp != null ? `${temp}°` : '--°'}</Text>
-      <View>
-        <Text style={styles.subText} numberOfLines={1}>
-          {meta.label}
-        </Text>
-        {hi != null && lo != null && (
-          <Text style={styles.mutedText}>
-            H:{hi}° L:{lo}°
+    <>
+      <Pressable
+        style={styles.widgetFill}
+        onPress={() => {
+          hapticLight();
+          setPickerVisible(true);
+        }}
+      >
+        <View style={styles.rowBetween}>
+          <Text style={styles.cardTitle} numberOfLines={1}>
+            {snap?.city ?? 'Weather'}
           </Text>
-        )}
-      </View>
-    </View>
+          <Ionicons name={meta.icon} size={20} color="#FDE047" />
+        </View>
+        <Text style={styles.bigTemp}>
+          {snap ? `${snap.temp}°` : '--°'}
+        </Text>
+        <View>
+          <Text style={styles.subText} numberOfLines={1}>
+            {meta.label}
+          </Text>
+          {snap?.hi != null && snap?.lo != null ? (
+            <Text style={styles.mutedText}>
+              H:{snap.hi}° L:{snap.lo}°
+            </Text>
+          ) : (
+            <Text style={styles.mutedText}>Tap to pick city</Text>
+          )}
+        </View>
+      </Pressable>
+      <WeatherCityPickerModal
+        visible={pickerVisible}
+        onClose={() => setPickerVisible(false)}
+      />
+    </>
   );
 };
 

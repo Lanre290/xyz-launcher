@@ -33,7 +33,20 @@ import {
 import {
   GlassNotificationItem,
   NotificationsBridge,
+  SystemControlBridge,
 } from '../native/systemBridge';
+import {
+  BluetoothBatteryDevice,
+  isWidgetsModuleAvailable,
+  WidgetsBridge,
+} from '../native/widgetsBridge';
+import {
+  getLiveWeather,
+  subscribeWeatherChanged,
+  weatherCodeToDisplay,
+  WeatherSnapshot,
+} from '../services/weatherService';
+import { WeatherCityPickerModal } from '../components/widgets/WeatherCityPickerModal';
 import { launchApp } from '../native/launcherBridge';
 import { useNotificationsAndMedia } from '../hooks/useNotificationsAndMedia';
 import { useSystemControls } from '../hooks/useSystemControls';
@@ -93,6 +106,10 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   const [notifTab, setNotifTab] = useState<'active' | 'history'>('active');
   const [historyItems, setHistoryItems] = useState<GlassNotificationItem[]>([]);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const [weatherSnap, setWeatherSnap] = useState<WeatherSnapshot | null>(null);
+  const [weatherPickerVisible, setWeatherPickerVisible] = useState(false);
+  const [nextAlarmLabel, setNextAlarmLabel] = useState<string | null>(null);
+  const [btBattery, setBtBattery] = useState<BluetoothBatteryDevice | null>(null);
   const now = useLiveClock(mounted);
   const {
     available,
@@ -115,6 +132,51 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
       .then(setHistoryItems)
       .catch(() => {});
   }, [mounted, notifTab, notifications.length]);
+
+  // Fetch compact Lock Cover mini widgets (Weather, Next Alarm, Bluetooth Battery)
+  useEffect(() => {
+    if (!mounted) return;
+    let active = true;
+    const loadWeather = (force = false) => {
+      getLiveWeather(force)
+        .then((res) => {
+          if (active && res) setWeatherSnap(res);
+        })
+        .catch(() => {});
+    };
+    loadWeather(false);
+    const unsubWeather = subscribeWeatherChanged(() => loadWeather(true));
+
+    if (isWidgetsModuleAvailable) {
+      WidgetsBridge.getNextAlarm()
+        .then((info) => {
+          if (!active) return;
+          if (info?.triggerTimeMs) {
+            setNextAlarmLabel(
+              new Date(info.triggerTimeMs).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              })
+            );
+          } else {
+            setNextAlarmLabel(null);
+          }
+        })
+        .catch(() => {});
+
+      WidgetsBridge.getBluetoothDeviceBatteries()
+        .then((devs) => {
+          if (!active) return;
+          setBtBattery(devs[0] ?? null);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      unsubWeather();
+    };
+  }, [mounted]);
 
   const activeClockStyle = CLOCK_STYLES[clockStyleIdx % CLOCK_STYLES.length];
 
@@ -308,6 +370,59 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                 {hours}:{minutes}
               </Text>
             </Pressable>
+
+            {/* Lock Cover Mini Widget Chips: Weather, Next Alarm & Bluetooth Battery */}
+            <View style={styles.miniWidgetsRow}>
+              <Pressable
+                style={styles.miniWidgetChip}
+                onPress={() => {
+                  hapticLight();
+                  setWeatherPickerVisible(true);
+                }}
+              >
+                <Ionicons
+                  name={weatherCodeToDisplay(weatherSnap?.code ?? 1).icon}
+                  size={13}
+                  color="#FDE047"
+                />
+                <Text style={styles.miniWidgetText} numberOfLines={1}>
+                  {weatherSnap
+                    ? `${weatherSnap.temp}° ${weatherSnap.city}`
+                    : 'Weather'}
+                </Text>
+              </Pressable>
+
+              {nextAlarmLabel && (
+                <Pressable
+                  style={styles.miniWidgetChip}
+                  onPress={() => {
+                    hapticLight();
+                    onClose();
+                    SystemControlBridge.openAlarms();
+                  }}
+                >
+                  <Ionicons
+                    name="alarm-outline"
+                    size={13}
+                    color={COLORS.textPrimary}
+                  />
+                  <Text style={styles.miniWidgetText}>{nextAlarmLabel}</Text>
+                </Pressable>
+              )}
+
+              {btBattery && (
+                <View style={styles.miniWidgetChip}>
+                  <Ionicons
+                    name="headset-outline"
+                    size={13}
+                    color={COLORS.accentBlue}
+                  />
+                  <Text style={styles.miniWidgetText} numberOfLines={1}>
+                    {btBattery.name.slice(0, 10)} {btBattery.batteryPercent}%
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
 
           {/* Scrollable Media Player + Notification Feed */}
@@ -772,6 +887,10 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         </Animated.View>
       </View>
       </GestureDetector>
+      <WeatherCityPickerModal
+        visible={weatherPickerVisible}
+        onClose={() => setWeatherPickerVisible(false)}
+      />
     </Animated.View>
   );
 };
@@ -830,6 +949,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.textSecondary,
+  },
+  miniWidgetsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  miniWidgetChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
+  },
+  miniWidgetText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
   },
   timeTallGlass: {
     fontSize: 98,
