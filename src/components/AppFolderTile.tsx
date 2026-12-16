@@ -30,6 +30,7 @@ export interface AppFolderTileProps {
   name: string;
   apps: InstalledApp[];
   size?: number;
+  showLabel?: boolean;
   iconShape?: IconShapePreset;
   customIcons?: Record<string, string>;
   badgeCount?: number;
@@ -46,6 +47,7 @@ export const AppFolderTile: React.FC<AppFolderTileProps> = React.memo(
     name,
     apps,
     size = HOME_LAYOUT.iconSize,
+    showLabel = true,
     iconShape = 'squircle',
     customIcons,
     badgeCount = 0,
@@ -176,17 +178,19 @@ export const AppFolderTile: React.FC<AppFolderTileProps> = React.memo(
           )}
         </View>
 
-        <Text
-          style={[
-            styles.label,
-            { maxWidth: Math.max(64, size + 14) },
-            fontFamily ? { fontFamily } : null,
-          ]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {name}
-        </Text>
+        {showLabel && (
+          <Text
+            style={[
+              styles.label,
+              { maxWidth: Math.max(64, size + 14) },
+              fontFamily ? { fontFamily } : null,
+            ]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {name}
+          </Text>
+        )}
       </AnimatedPressable>
     );
   }

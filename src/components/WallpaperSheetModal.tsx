@@ -631,6 +631,37 @@ export const WallpaperSheetModal: React.FC<WallpaperSheetModalProps> = ({
                     })}
                   </View>
 
+                  {/* Hide App Labels */}
+                  <Pressable
+                    style={styles.toggleRow}
+                    onPress={() => {
+                      hapticSelection();
+                      onUpdatePrefs({
+                        showAppLabels: !(prefs.showAppLabels ?? true),
+                      });
+                    }}
+                  >
+                    <View style={styles.toggleInfo}>
+                      <Text style={styles.toggleTitle}>Hide App Labels</Text>
+                      <Text style={styles.toggleSub}>
+                        Hide app & folder names on the Home Screen for a minimal look
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={
+                        !(prefs.showAppLabels ?? true)
+                          ? 'checkmark-circle'
+                          : 'ellipse-outline'
+                      }
+                      size={22}
+                      color={
+                        !(prefs.showAppLabels ?? true)
+                          ? activeAccent
+                          : COLORS.textMuted
+                      }
+                    />
+                  </Pressable>
+
                   {/* Notification Badges */}
                   <Pressable
                     style={styles.toggleRow}

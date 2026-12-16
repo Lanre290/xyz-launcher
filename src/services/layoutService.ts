@@ -42,6 +42,7 @@ export interface LauncherPrefs {
   pageTransition: PageTransitionStyle;
   hapticsEnabled: boolean;
   showBadges: boolean;
+  showAppLabels: boolean;
   dynamicIslandEnabled: boolean;
   dynamicWallpaperEnabled: boolean;
   accentColor: string; // 'auto' or hex
@@ -74,6 +75,7 @@ export const DEFAULT_PREFS: LauncherPrefs = {
   pageTransition: 'depth',
   hapticsEnabled: true,
   showBadges: true,
+  showAppLabels: true,
   dynamicIslandEnabled: true,
   dynamicWallpaperEnabled: false,
   accentColor: 'auto',

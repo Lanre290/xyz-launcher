@@ -77,6 +77,7 @@ import { AppFolderTile } from '../components/AppFolderTile';
 import { AnimatedHomePage } from '../components/AnimatedHomePage';
 import { DraggableHomeTile } from '../components/DraggableHomeTile';
 import { DynamicIslandPill } from '../components/DynamicIslandPill';
+import { ChargingRingToast } from '../components/ChargingRingToast';
 import { EdgeShortcutsPanel } from '../components/EdgeShortcutsPanel';
 import { FocusUsageHubModal } from '../components/FocusUsageHubModal';
 import { GestureSettingsModal } from '../components/GestureSettingsModal';
@@ -1594,6 +1595,7 @@ export const HomeScreen: React.FC = () => {
                             name={entry.folder.name}
                             apps={entry.apps}
                             size={iconMetrics.home}
+                            showLabel={prefs.showAppLabels ?? true}
                             iconShape={prefs.iconShape}
                             customIcons={prefs.customIcons}
                             badgeCount={folderBadgeTotal}
@@ -1606,6 +1608,7 @@ export const HomeScreen: React.FC = () => {
                           <AppIconTile
                             app={entry.app}
                             size={iconMetrics.home}
+                            showLabel={prefs.showAppLabels ?? true}
                             iconStyle={prefs.iconStyle}
                             iconShape={prefs.iconShape}
                             customIconUri={prefs.customIcons?.[entry.app.packageName]}
@@ -2126,6 +2129,13 @@ export const HomeScreen: React.FC = () => {
         onTogglePinClipboard={handleTogglePinClipboard}
         onClearClipboard={handleClearClipboard}
         onClose={() => setFocusHubVisible(false)}
+      />
+
+      {/* Fixed Bottom-Right Liquid Glass MagSafe Charging Ring Popup (above everything) */}
+      <ChargingRingToast
+        triggerNonce={island.chargingToastNonce}
+        batteryPercent={island.batteryPercent}
+        chargingType={island.chargingType}
       />
 
       {/* First-Time Installation & Re-triggerable Quick Guide */}

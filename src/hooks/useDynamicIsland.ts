@@ -45,6 +45,7 @@ export function useDynamicIsland(enabled: boolean) {
   const [isCharging, setIsCharging] = useState<boolean>(false);
   const [chargingType, setChargingType] = useState<ChargingType>('none');
   const [chargingFlash, setChargingFlash] = useState<boolean>(false);
+  const [chargingToastNonce, setChargingToastNonce] = useState<number>(0);
 
   const [media, setMedia] = useState<ActiveMediaSession | null>(null);
   const [notifications, setNotifications] = useState<GlassNotificationItem[]>([]);
@@ -67,6 +68,7 @@ export function useDynamicIsland(enabled: boolean) {
 
   const triggerChargingFlash = useCallback(() => {
     setChargingFlash(true);
+    setChargingToastNonce((n) => n + 1);
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     flashTimerRef.current = setTimeout(() => {
       setChargingFlash(false);
@@ -473,6 +475,7 @@ export function useDynamicIsland(enabled: boolean) {
     batteryPercent,
     isCharging,
     chargingType,
+    chargingToastNonce,
     hasQuickTimer: Boolean(quickTimerEndMs && quickTimerEndMs > Date.now()),
     startQuickTimer,
     addQuickTimerMinute,
