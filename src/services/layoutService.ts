@@ -47,6 +47,7 @@ export interface LauncherPrefs {
   accentColor: string; // 'auto' or hex
   hiddenPackages: string[];
   customIcons: Record<string, string>;
+  customLabels: Record<string, string>;
 }
 
 export interface AppFolder {
@@ -78,6 +79,7 @@ export const DEFAULT_PREFS: LauncherPrefs = {
   accentColor: 'auto',
   hiddenPackages: [],
   customIcons: {},
+  customLabels: {},
 };
 
 export const ICON_SIZE_MAP: Record<IconSizePreset, { home: number; dock: number }> = {

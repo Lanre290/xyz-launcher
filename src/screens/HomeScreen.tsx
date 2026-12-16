@@ -186,6 +186,8 @@ export const HomeScreen: React.FC = () => {
   const [searchVisible, setSearchVisible] = useState(false);
   const [recentPackages, setRecentPackages] = useState<string[]>([]);
   const [selectedApp, setSelectedApp] = useState<InstalledApp | null>(null);
+  const [renamingApp, setRenamingApp] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [expandedLibraryCluster, setExpandedLibraryCluster] = useState<{
     group: LibraryCategoryGroup;
@@ -372,25 +374,34 @@ export const HomeScreen: React.FC = () => {
     [prefs.hiddenPackages]
   );
 
+  const resolvedApps = useMemo(
+    () =>
+      apps.map((a) => {
+        const custom = prefs.customLabels?.[a.packageName];
+        return custom ? { ...a, label: custom } : a;
+      }),
+    [apps, prefs.customLabels]
+  );
+
   const visibleApps = useMemo(
-    () => apps.filter((a) => !hiddenPackageSet.has(a.packageName)),
-    [apps, hiddenPackageSet]
+    () => resolvedApps.filter((a) => !hiddenPackageSet.has(a.packageName)),
+    [resolvedApps, hiddenPackageSet]
   );
 
   const hiddenApps = useMemo(
-    () => apps.filter((a) => hiddenPackageSet.has(a.packageName)),
-    [apps, hiddenPackageSet]
+    () => resolvedApps.filter((a) => hiddenPackageSet.has(a.packageName)),
+    [resolvedApps, hiddenPackageSet]
   );
 
   const appByPackage = useMemo(() => {
     const map = new Map<string, InstalledApp>();
-    for (const app of apps) {
+    for (const app of resolvedApps) {
       if (!map.has(app.packageName)) {
         map.set(app.packageName, app);
       }
     }
     return map;
-  }, [apps]);
+  }, [resolvedApps]);
 
   const dockApps = useMemo(() => {
     if (visibleApps.length === 0) return [];
@@ -584,6 +595,8 @@ export const HomeScreen: React.FC = () => {
   );
 
   const handleLongPressApp = useCallback((app: InstalledApp) => {
+    setRenamingApp(false);
+    setRenameDraft(app.label);
     setSelectedApp(app);
   }, []);
 
@@ -594,6 +607,35 @@ export const HomeScreen: React.FC = () => {
       return next;
     });
   }, []);
+
+  const handleSaveCustomLabel = useCallback(
+    (app: InstalledApp, rawLabel: string) => {
+      const cleaned = rawLabel.trim();
+      const nextLabels = { ...(prefs.customLabels ?? {}) };
+      if (cleaned.length > 0) {
+        nextLabels[app.packageName] = cleaned;
+      } else {
+        delete nextLabels[app.packageName];
+      }
+      hapticSelection();
+      handleUpdatePrefs({ customLabels: nextLabels });
+      setRenamingApp(false);
+      setSelectedApp(null);
+    },
+    [prefs.customLabels, handleUpdatePrefs]
+  );
+
+  const handleResetCustomLabel = useCallback(
+    (app: InstalledApp) => {
+      const nextLabels = { ...(prefs.customLabels ?? {}) };
+      delete nextLabels[app.packageName];
+      hapticSelection();
+      handleUpdatePrefs({ customLabels: nextLabels });
+      setRenamingApp(false);
+      setSelectedApp(null);
+    },
+    [prefs.customLabels, handleUpdatePrefs]
+  );
 
   const handleAddWidget = useCallback(
     (type: WidgetType) => {
@@ -1670,10 +1712,16 @@ export const HomeScreen: React.FC = () => {
       >
         <Pressable
           style={styles.modalBackdrop}
-          onPress={() => setSelectedApp(null)}
+          onPress={() => {
+            setRenamingApp(false);
+            setSelectedApp(null);
+          }}
         >
           {selectedApp && (
-            <View style={styles.actionSheetWrap}>
+            <View
+              style={styles.actionSheetWrap}
+              onStartShouldSetResponder={() => true}
+            >
               <LiquidGlassSurface
                 variant="clear"
                 borderRadius={RADII.card}
@@ -1684,6 +1732,74 @@ export const HomeScreen: React.FC = () => {
                 <Text style={styles.actionSubtitle}>
                   {selectedApp.category} · {selectedApp.packageName}
                 </Text>
+
+                {renamingApp ? (
+                  <View style={styles.renameBox}>
+                    <TextInput
+                      value={renameDraft}
+                      onChangeText={setRenameDraft}
+                      placeholder="Custom app name"
+                      placeholderTextColor={COLORS.textMuted}
+                      style={styles.renameInput}
+                      autoFocus
+                      selectTextOnFocus
+                      maxLength={32}
+                      returnKeyType="done"
+                      onSubmitEditing={() =>
+                        handleSaveCustomLabel(selectedApp, renameDraft)
+                      }
+                    />
+                    <View style={styles.renameActions}>
+                      <Pressable
+                        style={styles.renameCancelBtn}
+                        onPress={() => setRenamingApp(false)}
+                      >
+                        <Text style={styles.renameCancelText}>Cancel</Text>
+                      </Pressable>
+                      <Pressable
+                        style={[
+                          styles.renameSaveBtn,
+                          { backgroundColor: activeAccent },
+                        ]}
+                        onPress={() =>
+                          handleSaveCustomLabel(selectedApp, renameDraft)
+                        }
+                      >
+                        <Text style={styles.renameSaveText}>Save Name</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : (
+                  <>
+                <Pressable
+                  style={styles.actionRow}
+                  onPress={() => {
+                    hapticLight();
+                    setRenameDraft(selectedApp.label);
+                    setRenamingApp(true);
+                  }}
+                >
+                  <Ionicons
+                    name="pencil-outline"
+                    size={20}
+                    color={COLORS.textPrimary}
+                  />
+                  <Text style={styles.actionRowText}>Rename App</Text>
+                </Pressable>
+
+                {Boolean(prefs.customLabels?.[selectedApp.packageName]) && (
+                  <Pressable
+                    style={styles.actionRow}
+                    onPress={() => handleResetCustomLabel(selectedApp)}
+                  >
+                    <Ionicons
+                      name="refresh-outline"
+                      size={20}
+                      color={COLORS.textPrimary}
+                    />
+                    <Text style={styles.actionRowText}>Reset Original Name</Text>
+                  </Pressable>
+                )}
 
                 <Pressable
                   style={styles.actionRow}
@@ -1845,6 +1961,8 @@ export const HomeScreen: React.FC = () => {
                       Uninstall
                     </Text>
                   </Pressable>
+                )}
+                  </>
                 )}
               </LiquidGlassSurface>
             </View>
@@ -2196,5 +2314,47 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     color: COLORS.textPrimary,
+  },
+  renameBox: {
+    gap: 12,
+    paddingTop: 4,
+  },
+  renameInput: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.38)',
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  renameActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  renameCancelBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  renameCancelText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  renameSaveBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  renameSaveText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0B1120',
   },
 });
