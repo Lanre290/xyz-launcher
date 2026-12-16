@@ -176,9 +176,9 @@ export const ControlCentreOverlay: React.FC<ControlCentreOverlayProps> = ({
       settledPageIndex.value = targetIdx;
       settleBounce.value = dir;
       settleBounce.value = withSpring(0, {
-        damping: 13,
-        stiffness: 240,
-        mass: 0.72,
+        damping: 10.5,
+        stiffness: 230,
+        mass: 0.78,
         overshootClamping: false,
       });
     },
@@ -236,60 +236,69 @@ export const ControlCentreOverlay: React.FC<ControlCentreOverlayProps> = ({
     [setScrollingFlag, syncSectionFromOffset]
   );
 
-  // Smooth UI-thread scale, fade & elastic Apple bounce-to-settle between the 3 vertical pages
+  // Lush UI-thread 3D depth tilt, parallax glide & elastic liquid bounce-to-settle across the 3 vertical pages
   const page0AnimStyle = useAnimatedStyle(() => {
     const h = Math.max(1, pagerHeight);
-    const dist = Math.abs(verticalScrollY.value - 0);
+    const delta = verticalScrollY.value - 0;
+    const dist = Math.abs(delta);
     const isTarget = settledPageIndex.value === 0 ? 1 : 0;
-    const bounceY = isTarget * settleBounce.value * 14;
-    const bounceScale = isTarget * Math.abs(settleBounce.value) * 0.018;
+    const bounceY = isTarget * settleBounce.value * 24;
+    const elastic = isTarget * Math.abs(settleBounce.value);
+    const tiltDeg = interpolate(delta, [-h, 0, h], [7, 0, -7], Extrapolation.CLAMP);
+    const parallaxY = interpolate(delta, [-h, 0, h], [-26, 0, 26], Extrapolation.CLAMP);
+    const baseScale = interpolate(dist, [0, h], [1, 0.84], Extrapolation.CLAMP);
     return {
-      opacity: interpolate(dist, [0, h * 0.85], [1, 0.32], Extrapolation.CLAMP),
+      opacity: interpolate(dist, [0, h * 0.82], [1, 0.22], Extrapolation.CLAMP),
       transform: [
-        { translateY: bounceY },
-        {
-          scale:
-            interpolate(dist, [0, h], [1, 0.91], Extrapolation.CLAMP) +
-            bounceScale,
-        },
+        { perspective: 900 },
+        { translateY: parallaxY + bounceY },
+        { rotateX: `${tiltDeg}deg` },
+        { scaleX: baseScale - elastic * 0.014 },
+        { scaleY: baseScale + elastic * 0.034 },
       ],
     };
   }, [pagerHeight]);
 
   const page1AnimStyle = useAnimatedStyle(() => {
     const h = Math.max(1, pagerHeight);
-    const dist = Math.abs(verticalScrollY.value - h);
+    const delta = verticalScrollY.value - h;
+    const dist = Math.abs(delta);
     const isTarget = settledPageIndex.value === 1 ? 1 : 0;
-    const bounceY = isTarget * settleBounce.value * 14;
-    const bounceScale = isTarget * Math.abs(settleBounce.value) * 0.018;
+    const bounceY = isTarget * settleBounce.value * 24;
+    const elastic = isTarget * Math.abs(settleBounce.value);
+    const tiltDeg = interpolate(delta, [-h, 0, h], [7, 0, -7], Extrapolation.CLAMP);
+    const parallaxY = interpolate(delta, [-h, 0, h], [-26, 0, 26], Extrapolation.CLAMP);
+    const baseScale = interpolate(dist, [0, h], [1, 0.84], Extrapolation.CLAMP);
     return {
-      opacity: interpolate(dist, [0, h * 0.85], [1, 0.32], Extrapolation.CLAMP),
+      opacity: interpolate(dist, [0, h * 0.82], [1, 0.22], Extrapolation.CLAMP),
       transform: [
-        { translateY: bounceY },
-        {
-          scale:
-            interpolate(dist, [0, h], [1, 0.91], Extrapolation.CLAMP) +
-            bounceScale,
-        },
+        { perspective: 900 },
+        { translateY: parallaxY + bounceY },
+        { rotateX: `${tiltDeg}deg` },
+        { scaleX: baseScale - elastic * 0.014 },
+        { scaleY: baseScale + elastic * 0.034 },
       ],
     };
   }, [pagerHeight]);
 
   const page2AnimStyle = useAnimatedStyle(() => {
     const h = Math.max(1, pagerHeight);
-    const dist = Math.abs(verticalScrollY.value - h * 2);
+    const delta = verticalScrollY.value - h * 2;
+    const dist = Math.abs(delta);
     const isTarget = settledPageIndex.value === 2 ? 1 : 0;
-    const bounceY = isTarget * settleBounce.value * 14;
-    const bounceScale = isTarget * Math.abs(settleBounce.value) * 0.018;
+    const bounceY = isTarget * settleBounce.value * 24;
+    const elastic = isTarget * Math.abs(settleBounce.value);
+    const tiltDeg = interpolate(delta, [-h, 0, h], [7, 0, -7], Extrapolation.CLAMP);
+    const parallaxY = interpolate(delta, [-h, 0, h], [-26, 0, 26], Extrapolation.CLAMP);
+    const baseScale = interpolate(dist, [0, h], [1, 0.84], Extrapolation.CLAMP);
     return {
-      opacity: interpolate(dist, [0, h * 0.85], [1, 0.32], Extrapolation.CLAMP),
+      opacity: interpolate(dist, [0, h * 0.82], [1, 0.22], Extrapolation.CLAMP),
       transform: [
-        { translateY: bounceY },
-        {
-          scale:
-            interpolate(dist, [0, h], [1, 0.91], Extrapolation.CLAMP) +
-            bounceScale,
-        },
+        { perspective: 900 },
+        { translateY: parallaxY + bounceY },
+        { rotateX: `${tiltDeg}deg` },
+        { scaleX: baseScale - elastic * 0.014 },
+        { scaleY: baseScale + elastic * 0.034 },
       ],
     };
   }, [pagerHeight]);
