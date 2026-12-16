@@ -1952,6 +1952,7 @@ const styles = StyleSheet.create({
   pageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    paddingTop: 6,
     paddingHorizontal: HOME_LAYOUT.horizontalPadding,
     rowGap: HOME_LAYOUT.gridRowGap,
   },

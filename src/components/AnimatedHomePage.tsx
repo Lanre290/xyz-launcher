@@ -78,6 +78,7 @@ export const AnimatedHomePage: React.FC<AnimatedHomePageProps> = React.memo(
 const styles = StyleSheet.create({
   page: {
     flex: 1,
+    paddingTop: 12,
     paddingBottom: 152,
   },
 });
