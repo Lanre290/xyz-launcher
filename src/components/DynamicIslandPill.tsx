@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -33,6 +40,7 @@ export interface DynamicIslandPillProps {
   onPlayPause: () => void;
   onNextTrack: () => void;
   onPreviousTrack: () => void;
+  onSeekTo?: (positionMs: number) => void;
   onOpenActivity: (activity: IslandActivity) => void;
   onOpenAppPackage?: (packageName: string) => void;
 }
@@ -43,6 +51,7 @@ const EXPANDED_WIDTH = 336;
 const COMPACT_HEIGHT = 34;
 const TOAST_HEIGHT = 56;
 const EXPANDED_HEIGHT = 172;
+const EXPANDED_MEDIA_HEIGHT = 204;
 
 const ISLAND_SPRING = {
   damping: 19,
@@ -64,6 +73,13 @@ function formatCountdown(endMs?: number): string {
   const diffSec = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
   const mins = Math.floor(diffSec / 60);
   const secs = diffSec % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
+function formatMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
@@ -139,12 +155,16 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
     onPlayPause,
     onNextTrack,
     onPreviousTrack,
+    onSeekTo,
     onOpenActivity,
     onOpenAppPackage,
   }) => {
     const [expanded, setExpanded] = useState(false);
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [, setTick] = useState(0);
+    const [livePosMs, setLivePosMs] = useState(0);
+    const [scrubWidth, setScrubWidth] = useState(260);
+    const [isScrubbing, setIsScrubbing] = useState(false);
 
     // modeProgress: 0 = compact, 0.5 = notification toast banner, 1 = expanded
     const widthVal = useSharedValue(COMPACT_WIDTH);
@@ -167,11 +187,73 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
       }
     }, [active, expanded]);
 
+    const hasMediaScrub = Boolean(
+      active?.kind === 'media' && (active.durationMs ?? 0) > 0
+    );
+
+    useEffect(() => {
+      if (!isScrubbing) {
+        setLivePosMs(active?.positionMs ?? 0);
+      }
+    }, [active?.positionMs, active?.title, isScrubbing]);
+
+    useEffect(() => {
+      if (!expanded || !hasMediaScrub || !active?.isPlaying || isScrubbing) {
+        return;
+      }
+      const dur = active?.durationMs ?? 0;
+      const t = setInterval(() => {
+        setLivePosMs((p) => Math.min(dur, p + 1000));
+      }, 1000);
+      return () => clearInterval(t);
+    }, [expanded, hasMediaScrub, active?.isPlaying, active?.durationMs, isScrubbing]);
+
+    const handleScrubAtX = useCallback(
+      (x: number, commit: boolean) => {
+        const dur = active?.durationMs ?? 0;
+        if (dur <= 0) return;
+        const ratio = Math.max(0, Math.min(1, x / Math.max(1, scrubWidth)));
+        const targetMs = Math.round(ratio * dur);
+        setLivePosMs(targetMs);
+        if (commit) {
+          setIsScrubbing(false);
+          hapticSelection();
+          onSeekTo?.(targetMs);
+        }
+      },
+      [active?.durationMs, scrubWidth, onSeekTo]
+    );
+
+    const mediaScrubGesture = useMemo(() => {
+      const pan = Gesture.Pan()
+        .minDistance(1)
+        .onBegin((e) => {
+          runOnJS(setIsScrubbing)(true);
+          runOnJS(handleScrubAtX)(e.x, false);
+        })
+        .onUpdate((e) => {
+          runOnJS(handleScrubAtX)(e.x, false);
+        })
+        .onEnd((e) => {
+          runOnJS(handleScrubAtX)(e.x, true);
+        })
+        .onFinalize(() => {
+          runOnJS(setIsScrubbing)(false);
+        });
+      const tap = Gesture.Tap().onEnd((e) => {
+        runOnJS(handleScrubAtX)(e.x, true);
+      });
+      return Gesture.Simultaneous(pan, tap);
+    }, [handleScrubAtX]);
+
     useEffect(() => {
       const spring = scaleSpring(ISLAND_SPRING);
       if (expanded) {
         widthVal.value = withSpring(EXPANDED_WIDTH, spring);
-        heightVal.value = withSpring(EXPANDED_HEIGHT, spring);
+        heightVal.value = withSpring(
+          hasMediaScrub ? EXPANDED_MEDIA_HEIGHT : EXPANDED_HEIGHT,
+          spring
+        );
         radiusVal.value = withSpring(30, spring);
       } else if (isToastBanner) {
         widthVal.value = withSpring(TOAST_WIDTH, spring);
@@ -182,7 +264,7 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
         heightVal.value = withSpring(COMPACT_HEIGHT, spring);
         radiusVal.value = withSpring(20, spring);
       }
-    }, [expanded, isToastBanner, widthVal, heightVal, radiusVal]);
+    }, [expanded, isToastBanner, hasMediaScrub, widthVal, heightVal, radiusVal]);
 
     // 1-second tick ONLY when a live chronometer or quick-timer countdown is active
     const needsLiveTick = Boolean(
@@ -474,49 +556,98 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
 
                   {/* Context-aware middle controls */}
                   {active.kind === 'media' ? (
-                    <View style={styles.mediaControlsRow}>
-                      <Pressable
-                        onPress={() => {
-                          hapticLight();
-                          onPreviousTrack();
-                        }}
-                        style={styles.mediaBtn}
-                        hitSlop={8}
-                      >
-                        <Ionicons
-                          name="play-skip-back"
-                          size={20}
-                          color={COLORS.textPrimary}
-                        />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          hapticLight();
-                          onPlayPause();
-                        }}
-                        style={[styles.mediaBtn, styles.mediaPlayBtn]}
-                        hitSlop={8}
-                      >
-                        <Ionicons
-                          name={active.isPlaying ? 'pause' : 'play'}
-                          size={20}
-                          color="#0B1120"
-                        />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          hapticLight();
-                          onNextTrack();
-                        }}
-                        style={styles.mediaBtn}
-                        hitSlop={8}
-                      >
-                        <Ionicons
-                          name="play-skip-forward"
-                          size={20}
-                          color={COLORS.textPrimary}
-                        />
-                      </Pressable>
+                    <View style={styles.mediaExpandedCol}>
+                      {hasMediaScrub && (
+                        <View style={styles.scrubWrap}>
+                          <GestureDetector gesture={mediaScrubGesture}>
+                            <View
+                              style={styles.scrubTouch}
+                              onLayout={(e: LayoutChangeEvent) => {
+                                const w = e.nativeEvent.layout.width;
+                                if (w > 0) setScrubWidth(w);
+                              }}
+                            >
+                              <View style={styles.scrubTrack}>
+                                <View
+                                  style={[
+                                    styles.scrubFill,
+                                    {
+                                      width: `${Math.round(
+                                        Math.max(
+                                          0,
+                                          Math.min(
+                                            1,
+                                            livePosMs /
+                                              Math.max(1, active.durationMs ?? 1)
+                                          )
+                                        ) * 100
+                                      )}%`,
+                                    },
+                                  ]}
+                                />
+                              </View>
+                            </View>
+                          </GestureDetector>
+                          <View style={styles.scrubTimesRow}>
+                            <Text style={styles.scrubTimeText}>
+                              {formatMs(livePosMs)}
+                            </Text>
+                            <Text style={styles.scrubTimeText}>
+                              -
+                              {formatMs(
+                                Math.max(
+                                  0,
+                                  (active.durationMs ?? 0) - livePosMs
+                                )
+                              )}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+                      <View style={styles.mediaControlsRow}>
+                        <Pressable
+                          onPress={() => {
+                            hapticLight();
+                            onPreviousTrack();
+                          }}
+                          style={styles.mediaBtn}
+                          hitSlop={8}
+                        >
+                          <Ionicons
+                            name="play-skip-back"
+                            size={20}
+                            color={COLORS.textPrimary}
+                          />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            hapticLight();
+                            onPlayPause();
+                          }}
+                          style={[styles.mediaBtn, styles.mediaPlayBtn]}
+                          hitSlop={8}
+                        >
+                          <Ionicons
+                            name={active.isPlaying ? 'pause' : 'play'}
+                            size={20}
+                            color="#0B1120"
+                          />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            hapticLight();
+                            onNextTrack();
+                          }}
+                          style={styles.mediaBtn}
+                          hitSlop={8}
+                        >
+                          <Ionicons
+                            name="play-skip-forward"
+                            size={20}
+                            color={COLORS.textPrimary}
+                          />
+                        </Pressable>
+                      </View>
                     </View>
                   ) : active.kind === 'charging' ||
                     active.kind === 'low-battery' ? (
@@ -819,6 +950,37 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  mediaExpandedCol: {
+    gap: 4,
+  },
+  scrubWrap: {
+    gap: 1,
+  },
+  scrubTouch: {
+    height: 18,
+    justifyContent: 'center',
+  },
+  scrubTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    overflow: 'hidden',
+  },
+  scrubFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: '#FFFFFF',
+  },
+  scrubTimesRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  scrubTimeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    fontVariant: ['tabular-nums'],
   },
   mediaControlsRow: {
     flexDirection: 'row',

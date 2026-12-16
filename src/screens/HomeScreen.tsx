@@ -2030,6 +2030,7 @@ export const HomeScreen: React.FC = () => {
           onPlayPause={island.playPause}
           onNextTrack={island.nextTrack}
           onPreviousTrack={island.previousTrack}
+          onSeekTo={island.seekTo}
           onOpenActivity={island.openActivity}
           onOpenAppPackage={(pkg) => {
             const target = appByPackage.get(pkg);

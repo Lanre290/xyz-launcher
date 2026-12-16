@@ -31,6 +31,8 @@ export interface IslandActivity {
   packageName?: string;
   artworkUri?: string;
   isPlaying?: boolean;
+  durationMs?: number;
+  positionMs?: number;
   batteryPercent?: number;
   chargingType?: ChargingType;
   whenTime?: number;
@@ -353,6 +355,8 @@ export function useDynamicIsland(enabled: boolean) {
         packageName: media.packageName,
         artworkUri: media.artworkUri,
         isPlaying: media.isPlaying,
+        durationMs: media.durationMs,
+        positionMs: media.positionMs,
       });
     }
 
@@ -448,6 +452,11 @@ export function useDynamicIsland(enabled: boolean) {
     }, 300);
   }, []);
 
+  const seekTo = useCallback(async (positionMs: number) => {
+    setMedia((prev) => (prev ? { ...prev, positionMs } : prev));
+    await NotificationsBridge.mediaSeekTo(positionMs);
+  }, []);
+
   const openActivity = useCallback(async (activity: IslandActivity) => {
     if (activity.kind === 'notification-toast') {
       setIncomingToast(null);
@@ -471,6 +480,7 @@ export function useDynamicIsland(enabled: boolean) {
     playPause,
     nextTrack,
     previousTrack,
+    seekTo,
     openActivity,
   };
 }
