@@ -2001,6 +2001,10 @@ export const HomeScreen: React.FC = () => {
         <DynamicIslandPill
           activities={island.activities}
           topOffset={insets.top + 6}
+          hasQuickTimer={island.hasQuickTimer}
+          onStartQuickTimer={island.startQuickTimer}
+          onAddQuickTimerMinute={island.addQuickTimerMinute}
+          onCancelQuickTimer={island.cancelQuickTimer}
           onPlayPause={island.playPause}
           onNextTrack={island.nextTrack}
           onPreviousTrack={island.previousTrack}
