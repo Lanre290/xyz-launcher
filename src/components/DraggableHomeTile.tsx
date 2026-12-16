@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -10,6 +10,7 @@ import Animated, {
 import {
   GLASS_SPRING_SNAPPY,
   hapticLight,
+  hapticMedium,
   scaleSpring,
 } from '../animations/springs';
 
@@ -20,9 +21,23 @@ export interface DraggableHomeTileProps {
   cellHeight: number;
   columns: number;
   widthPct: `${number}%`;
-  onDrop: (entryId: string, slotDelta: number, mergeIntoTarget: boolean) => void;
+  screenWidth: number;
+  screenHeight: number;
+  pageIndex: number;
+  totalHomePages: number;
+  onEdgePageFlip: (targetPage: number) => void;
+  onDrop: (
+    entryId: string,
+    slotDelta: number,
+    mergeIntoTarget: boolean,
+    targetPage: number,
+    dropToDock: boolean
+  ) => void;
   children: React.ReactNode;
 }
+
+const EDGE_THRESHOLD = 42;
+const DOCK_DROP_ZONE_FROM_BOTTOM = 138;
 
 export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
   ({
@@ -32,6 +47,11 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
     cellHeight,
     columns,
     widthPct,
+    screenWidth,
+    screenHeight,
+    pageIndex,
+    totalHomePages,
+    onEdgePageFlip,
     onDrop,
     children,
   }) => {
@@ -39,9 +59,73 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
     const ty = useSharedValue(0);
     const dragging = useSharedValue(0);
 
-    const triggerPickupHaptic = () => {
+    const activePageRef = useRef(pageIndex);
+    const edgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const edgeDirRef = useRef<-1 | 0 | 1>(0);
+
+    const clearEdgeTimer = useCallback(() => {
+      if (edgeTimerRef.current) {
+        clearTimeout(edgeTimerRef.current);
+        edgeTimerRef.current = null;
+      }
+      edgeDirRef.current = 0;
+    }, []);
+
+    const handleDragStartJS = useCallback(() => {
+      activePageRef.current = pageIndex;
+      clearEdgeTimer();
       hapticLight();
-    };
+    }, [pageIndex, clearEdgeTimer]);
+
+    const handleEdgeCheckJS = useCallback(
+      (absX: number) => {
+        const dir: -1 | 0 | 1 =
+          absX > screenWidth - EDGE_THRESHOLD
+            ? 1
+            : absX < EDGE_THRESHOLD
+              ? -1
+              : 0;
+
+        if (dir === 0) {
+          clearEdgeTimer();
+          return;
+        }
+
+        if (dir === edgeDirRef.current && edgeTimerRef.current) {
+          return; // Already counting down for this edge
+        }
+
+        clearEdgeTimer();
+        edgeDirRef.current = dir;
+        edgeTimerRef.current = setTimeout(() => {
+          const nextPage = activePageRef.current + dir;
+          if (nextPage >= 0 && nextPage < totalHomePages) {
+            activePageRef.current = nextPage;
+            hapticMedium();
+            onEdgePageFlip(nextPage);
+          }
+          edgeTimerRef.current = null;
+          edgeDirRef.current = 0;
+        }, 480);
+      },
+      [screenWidth, totalHomePages, clearEdgeTimer, onEdgePageFlip]
+    );
+
+    const handleDropJS = useCallback(
+      (
+        slotDelta: number,
+        mergeIntoTarget: boolean,
+        absY: number
+      ) => {
+        clearEdgeTimer();
+        const dropToDock = absY >= screenHeight - DOCK_DROP_ZONE_FROM_BOTTOM;
+        const targetPage = activePageRef.current;
+        if (dropToDock || targetPage !== pageIndex || slotDelta !== 0) {
+          onDrop(entryId, slotDelta, mergeIntoTarget, targetPage, dropToDock);
+        }
+      },
+      [clearEdgeTimer, screenHeight, pageIndex, entryId, onDrop]
+    );
 
     const panGesture = useMemo(
       () =>
@@ -50,11 +134,12 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
           .minDistance(6)
           .onStart(() => {
             dragging.value = 1;
-            runOnJS(triggerPickupHaptic)();
+            runOnJS(handleDragStartJS)();
           })
           .onUpdate((e) => {
             tx.value = e.translationX;
             ty.value = e.translationY;
+            runOnJS(handleEdgeCheckJS)(e.absoluteX);
           })
           .onEnd((e) => {
             const safeW = Math.max(cellWidth, 48);
@@ -65,7 +150,6 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
             const dRow = Math.round(exactRow);
             const slotDelta = dRow * columns + dCol;
 
-            // Dropping squarely on the centre of another tile merges into a folder
             const colDist = Math.abs(exactCol - dCol);
             const rowDist = Math.abs(exactRow - dRow);
             const mergeIntoTarget =
@@ -76,9 +160,7 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
             ty.value = withSpring(0, spring);
             dragging.value = 0;
 
-            if (slotDelta !== 0) {
-              runOnJS(onDrop)(entryId, slotDelta, mergeIntoTarget);
-            }
+            runOnJS(handleDropJS)(slotDelta, mergeIntoTarget, e.absoluteY);
           })
           .onFinalize(() => {
             if (dragging.value === 1) {
@@ -86,9 +168,22 @@ export const DraggableHomeTile: React.FC<DraggableHomeTileProps> = React.memo(
               tx.value = withSpring(0, spring);
               ty.value = withSpring(0, spring);
               dragging.value = 0;
+              runOnJS(clearEdgeTimer)();
             }
           }),
-      [editMode, cellWidth, cellHeight, columns, entryId, onDrop, tx, ty, dragging]
+      [
+        editMode,
+        cellWidth,
+        cellHeight,
+        columns,
+        tx,
+        ty,
+        dragging,
+        handleDragStartJS,
+        handleEdgeCheckJS,
+        handleDropJS,
+        clearEdgeTimer,
+      ]
     );
 
     const animStyle = useAnimatedStyle(() => ({

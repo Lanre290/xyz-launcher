@@ -151,7 +151,7 @@ type HomeGridEntry =
 
 export const HomeScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isTablet = screenWidth >= 600;
   const { apps, loading, isDefault, nativeAvailable } = useInstalledApps();
   const ota = useOtaUpdates();
@@ -906,21 +906,79 @@ export const HomeScreen: React.FC = () => {
     [prefs.customIcons, handleUpdatePrefs]
   );
 
+  const handleEdgePageFlip = useCallback(
+    (targetPage: number) => {
+      pagerRef.current?.scrollTo({
+        x: targetPage * screenWidth,
+        animated: true,
+      });
+      setActivePage(targetPage);
+    },
+    [screenWidth]
+  );
+
   const handleDropHomeTile = useCallback(
-    (entryId: string, slotDelta: number, mergeIntoTarget: boolean) => {
+    (
+      entryId: string,
+      slotDelta: number,
+      mergeIntoTarget: boolean,
+      targetPage: number,
+      dropToDock: boolean
+    ) => {
       const currentIds = homeEntries.map((e) => e.id);
       const fromIdx = currentIds.indexOf(entryId);
       if (fromIdx === -1) return;
+
+      const source = homeEntries[fromIdx];
+
+      // 1. Drop directly onto the Dock -> pin app to Dock!
+      if (dropToDock && source.kind === 'app') {
+        const currentDock = dockApps.map((a) => a.packageName);
+        if (!currentDock.includes(source.app.packageName)) {
+          hapticMedium();
+          const nextDock = [...currentDock, source.app.packageName].slice(
+            -prefs.dockMaxItems
+          );
+          setDockPackages(nextDock);
+          saveDockPackages(nextDock, prefs.dockMaxItems);
+        }
+        return;
+      }
+
+      // 2. Cross-page drop -> move entry directly onto targetPage
+      const firstRows = Math.max(2, prefs.gridRows - 2);
+      const firstCap = gridColumns * firstRows;
+      const otherCap = gridColumns * prefs.gridRows;
+      const sourcePage =
+        fromIdx < firstCap
+          ? 0
+          : 1 + Math.floor((fromIdx - firstCap) / Math.max(1, otherCap));
+
+      if (targetPage !== sourcePage) {
+        hapticMedium();
+        const pageStart =
+          targetPage === 0 ? 0 : firstCap + (targetPage - 1) * otherCap;
+        const clampedTarget = Math.max(
+          0,
+          Math.min(currentIds.length - 1, pageStart)
+        );
+        const nextOrder = [...currentIds];
+        const [moved] = nextOrder.splice(fromIdx, 1);
+        nextOrder.splice(clampedTarget, 0, moved);
+        setHomeOrder(nextOrder);
+        saveHomeOrder(nextOrder);
+        return;
+      }
+
       const toIdx = Math.max(
         0,
         Math.min(currentIds.length - 1, fromIdx + slotDelta)
       );
       if (toIdx === fromIdx) return;
 
-      const source = homeEntries[fromIdx];
       const target = homeEntries[toIdx];
 
-      // Dragging an app squarely onto another app or folder merges them into a folder
+      // 3. Dragging an app squarely onto another app or folder merges them into a folder
       if (mergeIntoTarget && source.kind === 'app') {
         if (target.kind === 'folder') {
           hapticMedium();
@@ -956,7 +1014,7 @@ export const HomeScreen: React.FC = () => {
         }
       }
 
-      // Standard drag-and-drop reorder
+      // 4. Standard same-page drag-and-drop reorder
       hapticSelection();
       const nextOrder = [...currentIds];
       const [moved] = nextOrder.splice(fromIdx, 1);
@@ -964,7 +1022,7 @@ export const HomeScreen: React.FC = () => {
       setHomeOrder(nextOrder);
       saveHomeOrder(nextOrder);
     },
-    [homeEntries, folders]
+    [homeEntries, folders, dockApps, prefs.dockMaxItems, prefs.gridRows, gridColumns]
   );
 
   const handleCreateFolderWithApp = useCallback(
@@ -1524,6 +1582,11 @@ export const HomeScreen: React.FC = () => {
                         cellHeight={cellHeightPx}
                         columns={gridColumns}
                         widthPct={cellWidthPct}
+                        screenWidth={screenWidth}
+                        screenHeight={screenHeight}
+                        pageIndex={pageIndex}
+                        totalHomePages={homePages.length}
+                        onEdgePageFlip={handleEdgePageFlip}
                         onDrop={handleDropHomeTile}
                       >
                         {entry.kind === 'folder' ? (
