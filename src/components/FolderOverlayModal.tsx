@@ -28,7 +28,7 @@ import {
   SPACING,
 } from '../design-system';
 import { AppIconTile } from './AppIconTile';
-import { IconStyleMode } from '../services/layoutService';
+import { IconShapePreset, IconStyleMode } from '../services/layoutService';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -44,6 +44,7 @@ export interface FolderOverlayModalProps {
   title: string;
   apps: InstalledApp[];
   iconStyle: IconStyleMode;
+  iconShape?: IconShapePreset;
   originRect?: OriginRect | null;
   blurTarget?: BlurTargetRef;
   editableTitle?: boolean;
@@ -60,12 +61,13 @@ interface ExpandingAppCellProps {
   index: number;
   progress: SharedValue<number>;
   iconStyle: IconStyleMode;
+  iconShape?: IconShapePreset;
   onLaunch: (app: InstalledApp) => void;
   onLongPress?: (app: InstalledApp) => void;
 }
 
 const ExpandingAppCell: React.FC<ExpandingAppCellProps> = React.memo(
-  ({ app, index, progress, iconStyle, onLaunch, onLongPress }) => {
+  ({ app, index, progress, iconStyle, iconShape = 'squircle', onLaunch, onLongPress }) => {
     const delayStart = Math.min(index * 0.035, 0.22);
 
     const iconAnimStyle = useAnimatedStyle(() => {
@@ -99,6 +101,7 @@ const ExpandingAppCell: React.FC<ExpandingAppCellProps> = React.memo(
           app={app}
           size={58}
           iconStyle={iconStyle}
+          iconShape={iconShape}
           onPress={onLaunch}
           onLongPress={onLongPress}
         />
@@ -112,6 +115,7 @@ export const FolderOverlayModal: React.FC<FolderOverlayModalProps> = ({
   title,
   apps,
   iconStyle,
+  iconShape = 'squircle',
   originRect,
   blurTarget,
   editableTitle = false,
@@ -292,6 +296,7 @@ export const FolderOverlayModal: React.FC<FolderOverlayModalProps> = ({
                     index={index}
                     progress={progress}
                     iconStyle={iconStyle}
+                    iconShape={iconShape}
                     onLaunch={(app) => {
                       onClose();
                       onLaunchApp(app);
@@ -325,6 +330,7 @@ export const FolderOverlayModal: React.FC<FolderOverlayModalProps> = ({
                     index={index}
                     progress={progress}
                     iconStyle={iconStyle}
+                    iconShape={iconShape}
                     onLaunch={(app) => {
                       onClose();
                       onLaunchApp(app);

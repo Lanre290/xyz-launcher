@@ -9,6 +9,7 @@ const GUIDE_SEEN_KEY = '@projectglass/guide_seen_v1';
 const HOME_ORDER_KEY = '@projectglass/home_order_v1';
 
 export type IconStyleMode = 'standard' | 'clear';
+export type IconShapePreset = 'squircle' | 'circle' | 'rounded' | 'sharp' | 'teardrop';
 export type IconSizePreset = 'small' | 'default' | 'large';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type FontPreset = 'system' | 'rounded' | 'mono' | 'editorial';
@@ -24,6 +25,7 @@ export type BackdropMode =
 
 export interface LauncherPrefs {
   iconStyle: IconStyleMode;
+  iconShape: IconShapePreset;
   backdropMode: BackdropMode;
   customWallpaperUri: string | null;
   // Phase 5 Personalization
@@ -55,6 +57,7 @@ export interface AppFolder {
 
 export const DEFAULT_PREFS: LauncherPrefs = {
   iconStyle: 'standard',
+  iconShape: 'squircle',
   backdropMode: 'liquid-ocean',
   customWallpaperUri: null,
   gridColumnsPhone: 4,
@@ -82,6 +85,66 @@ export const ICON_SIZE_MAP: Record<IconSizePreset, { home: number; dock: number 
   default: { home: 60, dock: 56 },
   large: { home: 66, dock: 60 },
 };
+
+export interface IconShapeRadii {
+  borderTopLeftRadius: number;
+  borderTopRightRadius: number;
+  borderBottomLeftRadius: number;
+  borderBottomRightRadius: number;
+}
+
+export function getIconShapeStyle(
+  size: number,
+  shape: IconShapePreset = 'squircle'
+): IconShapeRadii {
+  switch (shape) {
+    case 'circle': {
+      const r = Math.round(size / 2);
+      return {
+        borderTopLeftRadius: r,
+        borderTopRightRadius: r,
+        borderBottomLeftRadius: r,
+        borderBottomRightRadius: r,
+      };
+    }
+    case 'rounded': {
+      const r = Math.round(size * 0.34);
+      return {
+        borderTopLeftRadius: r,
+        borderTopRightRadius: r,
+        borderBottomLeftRadius: r,
+        borderBottomRightRadius: r,
+      };
+    }
+    case 'sharp': {
+      const r = Math.round(size * 0.12);
+      return {
+        borderTopLeftRadius: r,
+        borderTopRightRadius: r,
+        borderBottomLeftRadius: r,
+        borderBottomRightRadius: r,
+      };
+    }
+    case 'teardrop': {
+      const r = Math.round(size / 2);
+      return {
+        borderTopLeftRadius: r,
+        borderTopRightRadius: r,
+        borderBottomLeftRadius: r,
+        borderBottomRightRadius: Math.round(size * 0.14),
+      };
+    }
+    default: {
+      const r = Math.round(size * 0.24);
+      return {
+        borderTopLeftRadius: r,
+        borderTopRightRadius: r,
+        borderBottomLeftRadius: r,
+        borderBottomRightRadius: r,
+      };
+    }
+  }
+}
 
 export const WALLPAPER_ACCENT_MAP: Record<BackdropMode, string> = {
   'liquid-ocean': '#38BDF8',

@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, LiquidGlassSurface, RADII } from '../design-system';
 import { InstalledApp } from '../native/launcherBridge';
 import { EdgePanelSide, GestureAction } from '../services/gestureService';
+import { getIconShapeStyle, IconShapePreset } from '../services/layoutService';
 import {
   GLASS_SPRING_SNAPPY,
   hapticLight,
@@ -35,6 +36,7 @@ export interface EdgeShortcutsPanelProps {
   side: EdgePanelSide;
   open: boolean;
   favoriteApps: InstalledApp[];
+  iconShape?: IconShapePreset;
   customIcons?: Record<string, string>;
   onOpenChange: (open: boolean) => void;
   onLaunchApp: (app: InstalledApp) => void;
@@ -64,6 +66,7 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
     side,
     open,
     favoriteApps,
+    iconShape = 'squircle',
     customIcons,
     onOpenChange,
     onLaunchApp,
@@ -234,10 +237,11 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
                 <View style={styles.section}>
                   {favoriteApps.slice(0, 4).map((app) => {
                     const uri = customIcons?.[app.packageName] || app.iconUri;
+                    const shape = getIconShapeStyle(52, iconShape);
                     return (
                       <Pressable
                         key={app.id}
-                        style={styles.appBtn}
+                        style={[styles.appBtn, shape]}
                         onPress={() => {
                           hapticLight();
                           onOpenChange(false);

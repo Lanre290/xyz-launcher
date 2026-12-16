@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { InstalledApp } from '../native/launcherBridge';
 import {
   buildAppLibraryGroups,
+  getIconShapeStyle,
+  IconShapePreset,
   IconStyleMode,
   LibraryCategoryGroup,
 } from '../services/layoutService';
@@ -38,6 +40,7 @@ const POD_HORIZONTAL_PADDING = 20;
 export interface AppLibraryScreenProps {
   apps: InstalledApp[];
   iconStyle: IconStyleMode;
+  iconShape?: IconShapePreset;
   isActive?: boolean;
   onLaunchApp: (app: InstalledApp) => void;
   onLongPressApp: (app: InstalledApp) => void;
@@ -52,6 +55,7 @@ export const AppLibraryScreen: React.FC<AppLibraryScreenProps> = React.memo(
   ({
     apps,
     iconStyle,
+    iconShape = 'squircle',
     isActive = false,
     onLaunchApp,
     onLongPressApp,
@@ -216,7 +220,7 @@ export const AppLibraryScreen: React.FC<AppLibraryScreenProps> = React.memo(
                           {
                             width: bigIconSize,
                             height: bigIconSize,
-                            borderRadius: bigIconRadius,
+                            ...getIconShapeStyle(bigIconSize, iconShape),
                           },
                         ]}
                       >
@@ -288,7 +292,7 @@ export const AppLibraryScreen: React.FC<AppLibraryScreenProps> = React.memo(
                                             {
                                               width: miniIconSize,
                                               height: miniIconSize,
-                                              borderRadius: miniIconRadius,
+                                              ...getIconShapeStyle(miniIconSize, iconShape),
                                             },
                                           ]}
                                         >
@@ -328,7 +332,7 @@ export const AppLibraryScreen: React.FC<AppLibraryScreenProps> = React.memo(
                                             {
                                               width: miniIconSize,
                                               height: miniIconSize,
-                                              borderRadius: miniIconRadius,
+                                              ...getIconShapeStyle(miniIconSize, iconShape),
                                             },
                                           ]}
                                         >

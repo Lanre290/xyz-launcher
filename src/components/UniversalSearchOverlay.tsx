@@ -27,7 +27,7 @@ import {
   WidgetsBridge,
 } from '../native/widgetsBridge';
 import { GesturesBridge } from '../native/gesturesBridge';
-import { IconStyleMode } from '../services/layoutService';
+import { IconShapePreset, IconStyleMode } from '../services/layoutService';
 import { AppIconTile } from './AppIconTile';
 import { hapticLight } from '../animations/springs';
 
@@ -148,6 +148,7 @@ export interface UniversalSearchOverlayProps {
   apps: InstalledApp[];
   recentApps: InstalledApp[];
   iconStyle: IconStyleMode;
+  iconShape?: IconShapePreset;
   customIcons?: Record<string, string>;
   blurTarget?: RefObject<ComponentRef<typeof View> | null>;
   onLaunchApp: (app: InstalledApp) => void;
@@ -160,6 +161,7 @@ export const UniversalSearchOverlay: React.FC<UniversalSearchOverlayProps> = ({
   apps,
   recentApps,
   iconStyle,
+  iconShape = 'squircle',
   customIcons,
   blurTarget,
   onLaunchApp,
@@ -322,6 +324,7 @@ export const UniversalSearchOverlay: React.FC<UniversalSearchOverlayProps> = ({
                           <AppIconTile
                             app={app}
                             iconStyle={iconStyle}
+                            iconShape={iconShape}
                             customIconUri={customIcons?.[app.packageName]}
                             onPress={onLaunchApp}
                             onLongPress={onLongPressApp}
@@ -447,6 +450,7 @@ export const UniversalSearchOverlay: React.FC<UniversalSearchOverlayProps> = ({
                 <AppIconTile
                   app={item}
                   iconStyle={iconStyle}
+                  iconShape={iconShape}
                   customIconUri={customIcons?.[item.packageName]}
                   onPress={onLaunchApp}
                   onLongPress={onLongPressApp}

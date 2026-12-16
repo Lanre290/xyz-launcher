@@ -25,13 +25,18 @@ import {
   ICON_PRESS_SPRING,
   scaleSpring,
 } from '../animations/springs';
-import { IconStyleMode } from '../services/layoutService';
+import {
+  getIconShapeStyle,
+  IconShapePreset,
+  IconStyleMode,
+} from '../services/layoutService';
 
 export interface AppIconTileProps {
   app: InstalledApp;
   size?: number;
   showLabel?: boolean;
   iconStyle?: IconStyleMode;
+  iconShape?: IconShapePreset;
   customIconUri?: string;
   badgeCount?: number;
   fontFamily?: string;
@@ -50,6 +55,7 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
     size = HOME_LAYOUT.iconSize,
     showLabel = true,
     iconStyle = 'standard',
+    iconShape = 'squircle',
     customIconUri,
     badgeCount = 0,
     fontFamily,
@@ -117,7 +123,17 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
       onLongPress(app);
     }, [app, editMode, onLongPress]);
 
-    const radius = Math.round(size * 0.24);
+    const shapeStyle = getIconShapeStyle(size, iconShape);
+    const clearInnerSize = Math.round(size * 0.72);
+    const clearInnerShape = getIconShapeStyle(clearInnerSize, iconShape);
+    const clearOuterRadius =
+      iconShape === 'circle'
+        ? Math.round(size / 2)
+        : iconShape === 'rounded'
+          ? Math.round(size * 0.34)
+          : iconShape === 'sharp'
+            ? Math.round(size * 0.12)
+            : Math.round(size * 0.24);
     const effectiveUri = customIconUri || app.iconUri;
     const hasIcon = Boolean(effectiveUri);
 
@@ -126,13 +142,19 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
         source={{ uri: effectiveUri }}
         style={[
           styles.iconImage,
-          {
-            width: iconStyle === 'clear' ? size * 0.72 : size,
-            height: iconStyle === 'clear' ? size * 0.72 : size,
-            borderRadius:
-              iconStyle === 'clear' ? Math.round(radius * 0.75) : radius,
-            opacity: iconStyle === 'clear' ? 0.88 : 1,
-          },
+          iconStyle === 'clear'
+            ? {
+                width: clearInnerSize,
+                height: clearInnerSize,
+                opacity: 0.88,
+                ...clearInnerShape,
+              }
+            : {
+                width: size,
+                height: size,
+                opacity: 1,
+                ...shapeStyle,
+              },
         ]}
         resizeMode="cover"
       />
@@ -157,7 +179,7 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
           {iconStyle === 'clear' ? (
             <LiquidGlassSurface
               variant="clear"
-              borderRadius={radius}
+              borderRadius={clearOuterRadius}
               blurEnabled={false}
               style={[styles.iconShadow, { width: size, height: size }]}
               contentStyle={styles.clearIconInner}
@@ -168,7 +190,7 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
             <View
               style={[
                 styles.standardIconFrame,
-                { width: size, height: size, borderRadius: radius },
+                { width: size, height: size, ...shapeStyle },
               ]}
             >
               {iconNode}

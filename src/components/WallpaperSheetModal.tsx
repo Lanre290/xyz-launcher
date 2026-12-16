@@ -19,6 +19,8 @@ import {
   AnimationSpeed,
   BackdropMode,
   FontPreset,
+  getIconShapeStyle,
+  IconShapePreset,
   IconSizePreset,
   IconStyleMode,
   LauncherPrefs,
@@ -215,6 +217,45 @@ export const WallpaperSheetModal: React.FC<WallpaperSheetModalProps> = ({
                           <Text style={styles.segmentText}>
                             {mode === 'clear' ? 'Clear Glass' : 'Standard'}
                           </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {/* Icon Shape Selector */}
+                  <Text style={styles.sectionLabel}>Icon Shape</Text>
+                  <View style={styles.shapeRow}>
+                    {(
+                      [
+                        { id: 'squircle', label: 'Squircle' },
+                        { id: 'circle', label: 'Circle' },
+                        { id: 'rounded', label: 'Soft' },
+                        { id: 'sharp', label: 'Square' },
+                        { id: 'teardrop', label: 'Drop' },
+                      ] as Array<{ id: IconShapePreset; label: string }>
+                    ).map((shape) => {
+                      const active = (prefs.iconShape ?? 'squircle') === shape.id;
+                      const previewRadii = getIconShapeStyle(20, shape.id);
+                      return (
+                        <Pressable
+                          key={shape.id}
+                          onPress={() => {
+                            hapticSelection();
+                            onUpdatePrefs({ iconShape: shape.id });
+                          }}
+                          style={[
+                            styles.shapeChip,
+                            active && styles.segmentBtnActive,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.shapePreview,
+                              previewRadii,
+                              active && { backgroundColor: activeAccent },
+                            ]}
+                          />
+                          <Text style={styles.shapeLabel}>{shape.label}</Text>
                         </Pressable>
                       );
                     })}
@@ -1038,6 +1079,31 @@ const styles = StyleSheet.create({
   },
   segmentTextSmall: {
     fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+  },
+  shapeRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  shapeChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  shapePreview: {
+    width: 20,
+    height: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+  },
+  shapeLabel: {
+    fontSize: 10.5,
     fontWeight: '600',
     color: COLORS.textPrimary,
   },

@@ -15,7 +15,7 @@ import {
   SPACING,
 } from '../design-system';
 import { AppIconTile } from './AppIconTile';
-import { IconStyleMode } from '../services/layoutService';
+import { IconShapePreset, IconStyleMode } from '../services/layoutService';
 import {
   GLASS_SPRING_SNAPPY,
   hapticLight,
@@ -25,6 +25,7 @@ import {
 export interface GlassDockProps {
   apps: InstalledApp[];
   iconStyle: IconStyleMode;
+  iconShape?: IconShapePreset;
   maxItems?: number;
   iconSize?: number;
   customIcons?: Record<string, string>;
@@ -101,6 +102,7 @@ export const GlassDock: React.FC<GlassDockProps> = React.memo(
   ({
     apps,
     iconStyle,
+    iconShape = 'squircle',
     maxItems = HOME_LAYOUT.dockMaxItems,
     iconSize = HOME_LAYOUT.dockIconSize,
     customIcons,
@@ -156,6 +158,7 @@ export const GlassDock: React.FC<GlassDockProps> = React.memo(
                 size={effectiveSize}
                 showLabel={false}
                 iconStyle={iconStyle}
+                iconShape={iconShape}
                 customIconUri={customIcons?.[app.packageName]}
                 badgeCount={badgeCounts?.[app.packageName] ?? 0}
                 editMode={editMode}

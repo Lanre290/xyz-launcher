@@ -24,11 +24,13 @@ import {
   ICON_PRESS_SPRING,
   scaleSpring,
 } from '../animations/springs';
+import { getIconShapeStyle, IconShapePreset } from '../services/layoutService';
 
 export interface AppFolderTileProps {
   name: string;
   apps: InstalledApp[];
   size?: number;
+  iconShape?: IconShapePreset;
   customIcons?: Record<string, string>;
   badgeCount?: number;
   fontFamily?: string;
@@ -44,6 +46,7 @@ export const AppFolderTile: React.FC<AppFolderTileProps> = React.memo(
     name,
     apps,
     size = HOME_LAYOUT.iconSize,
+    iconShape = 'squircle',
     customIcons,
     badgeCount = 0,
     fontFamily,
@@ -107,6 +110,7 @@ export const AppFolderTile: React.FC<AppFolderTileProps> = React.memo(
         return <View key={key} style={{ width: miniSize, height: miniSize }} />;
       }
       const uri = customIcons?.[app.packageName] || app.iconUri;
+      const miniShape = getIconShapeStyle(miniSize, iconShape);
       return (
         <View
           key={app.id}
@@ -115,7 +119,7 @@ export const AppFolderTile: React.FC<AppFolderTileProps> = React.memo(
             {
               width: miniSize,
               height: miniSize,
-              borderRadius: Math.round(miniSize * 0.24),
+              ...miniShape,
             },
           ]}
         >

@@ -1467,6 +1467,7 @@ export const HomeScreen: React.FC = () => {
                             name={entry.folder.name}
                             apps={entry.apps}
                             size={iconMetrics.home}
+                            iconShape={prefs.iconShape}
                             customIcons={prefs.customIcons}
                             badgeCount={folderBadgeTotal}
                             fontFamily={fontFamily}
@@ -1479,6 +1480,7 @@ export const HomeScreen: React.FC = () => {
                             app={entry.app}
                             size={iconMetrics.home}
                             iconStyle={prefs.iconStyle}
+                            iconShape={prefs.iconShape}
                             customIconUri={prefs.customIcons?.[entry.app.packageName]}
                             badgeCount={badgeCounts[entry.app.packageName] ?? 0}
                             fontFamily={fontFamily}
@@ -1505,6 +1507,7 @@ export const HomeScreen: React.FC = () => {
             <AppLibraryScreen
               apps={visibleApps}
               iconStyle={prefs.iconStyle}
+              iconShape={prefs.iconShape}
               isActive={isOnAppLibrary}
               onLaunchApp={handleLaunchApp}
               onLongPressApp={handleLongPressApp}
@@ -1558,6 +1561,7 @@ export const HomeScreen: React.FC = () => {
           <GlassDock
             apps={dockApps}
             iconStyle={prefs.iconStyle}
+            iconShape={prefs.iconShape}
             maxItems={prefs.dockMaxItems}
             iconSize={iconMetrics.dock}
             customIcons={prefs.customIcons}
@@ -1579,6 +1583,7 @@ export const HomeScreen: React.FC = () => {
         title={activeOpenFolder?.folder.name ?? ''}
         apps={activeOpenFolder?.apps ?? []}
         iconStyle={prefs.iconStyle}
+        iconShape={prefs.iconShape}
         blurTarget={blurTargetRef}
         editableTitle
         onRename={(newName) => {
@@ -1597,6 +1602,7 @@ export const HomeScreen: React.FC = () => {
         title={expandedLibraryCluster?.group.title ?? ''}
         apps={expandedLibraryCluster?.group.apps ?? []}
         iconStyle={prefs.iconStyle}
+        iconShape={prefs.iconShape}
         originRect={expandedLibraryCluster?.origin ?? null}
         blurTarget={blurTargetRef}
         borderless
@@ -1647,6 +1653,7 @@ export const HomeScreen: React.FC = () => {
         apps={visibleApps}
         recentApps={recentApps}
         iconStyle={prefs.iconStyle}
+        iconShape={prefs.iconShape}
         customIcons={prefs.customIcons}
         blurTarget={blurTargetRef}
         onLaunchApp={handleLaunchApp}
@@ -1864,6 +1871,7 @@ export const HomeScreen: React.FC = () => {
         side={gestureConfig.edgePanelSide}
         open={edgePanelOpen}
         favoriteApps={dockApps}
+        iconShape={prefs.iconShape}
         customIcons={prefs.customIcons}
         onOpenChange={setEdgePanelOpen}
         onLaunchApp={handleLaunchApp}
