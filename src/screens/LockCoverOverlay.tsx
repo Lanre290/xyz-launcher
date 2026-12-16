@@ -1,6 +1,7 @@
 import React, { ComponentRef, RefObject, useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -36,6 +37,7 @@ import {
 } from '../design-system';
 import {
   GlassNotificationItem,
+  MediaCustomAction,
   NotificationsBridge,
   SystemControlBridge,
 } from '../native/systemBridge';
@@ -100,6 +102,32 @@ function formatMs(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+function resolveCustomActionVisual(ca: MediaCustomAction): {
+  icon: keyof typeof Ionicons.glyphMap;
+  active: boolean;
+} {
+  const hay = `${ca.action} ${ca.name}`.toLowerCase();
+  if (hay.includes('unlike') || hay.includes('remove_from') || hay.includes('saved') || hay.includes('unheart')) {
+    return { icon: 'heart', active: true };
+  }
+  if (hay.includes('like') || hay.includes('heart') || hay.includes('favorite') || hay.includes('add_to_collection')) {
+    return { icon: 'heart-outline', active: false };
+  }
+  if (hay.includes('thumbs_up') || hay.includes('upvote')) {
+    return { icon: 'thumbs-up-outline', active: false };
+  }
+  if (hay.includes('thumbs_down') || hay.includes('dislike')) {
+    return { icon: 'thumbs-down-outline', active: false };
+  }
+  if (hay.includes('shuffle')) {
+    return { icon: 'shuffle', active: hay.includes('on') || hay.includes('disable') };
+  }
+  if (hay.includes('repeat')) {
+    return { icon: 'repeat', active: hay.includes('on') || hay.includes('one') || hay.includes('all') };
+  }
+  return { icon: 'sparkles-outline', active: false };
+}
+
 export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   visible,
   blurTarget,
@@ -131,8 +159,81 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
     playPause,
     nextTrack,
     previousTrack,
+    triggerCustomAction,
   } = useNotificationsAndMedia(mounted);
   const sys = useSystemControls(mounted);
+
+  const [livePosMs, setLivePosMs] = useState(0);
+  const [scrubWidth, setScrubWidth] = useState(240);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+
+  useEffect(() => {
+    if (!isScrubbing) {
+      setLivePosMs(media?.positionMs ?? 0);
+    }
+  }, [media?.positionMs, media?.title, isScrubbing]);
+
+  useEffect(() => {
+    if (!mounted || !media?.isPlaying || isScrubbing || !media?.durationMs) return;
+    const t = setInterval(() => {
+      setLivePosMs((p) => Math.min(media.durationMs, p + 1000));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [mounted, media?.isPlaying, media?.durationMs, isScrubbing]);
+
+  const handleScrubAtX = (x: number, commit: boolean) => {
+    if (!media?.durationMs || media.durationMs <= 0) return;
+    const ratio = Math.max(0, Math.min(1, x / Math.max(1, scrubWidth)));
+    const targetMs = Math.round(ratio * media.durationMs);
+    setLivePosMs(targetMs);
+    if (commit) {
+      setIsScrubbing(false);
+      hapticSelection();
+      NotificationsBridge.mediaSeekTo(targetMs).catch(() => {});
+    }
+  };
+
+  const scrubGesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .minDistance(1)
+      .onBegin((e) => {
+        runOnJS(setIsScrubbing)(true);
+        runOnJS(handleScrubAtX)(e.x, false);
+      })
+      .onUpdate((e) => {
+        runOnJS(handleScrubAtX)(e.x, false);
+      })
+      .onEnd((e) => {
+        runOnJS(handleScrubAtX)(e.x, true);
+      })
+      .onFinalize(() => {
+        runOnJS(setIsScrubbing)(false);
+      });
+    const tap = Gesture.Tap().onEnd((e) => {
+      runOnJS(handleScrubAtX)(e.x, true);
+    });
+    return Gesture.Simultaneous(pan, tap);
+  }, [scrubWidth, media?.durationMs]);
+
+  const { primaryCustomAction, secondaryCustomAction } = useMemo(() => {
+    const actions = media?.customActions ?? [];
+    if (actions.length === 0) {
+      return { primaryCustomAction: null, secondaryCustomAction: null };
+    }
+    const likeIdx = actions.findIndex((a) => {
+      const hay = `${a.action} ${a.name}`.toLowerCase();
+      return (
+        hay.includes('like') ||
+        hay.includes('heart') ||
+        hay.includes('favorite') ||
+        hay.includes('collection') ||
+        hay.includes('thumbs_up')
+      );
+    });
+    const primary = likeIdx >= 0 ? actions[likeIdx] : actions[0];
+    const secondary = actions.find((a) => a.action !== primary.action) ?? null;
+    return { primaryCustomAction: primary, secondaryCustomAction: secondary };
+  }, [media?.customActions]);
 
   useEffect(() => {
     loadLockClockConfig().then((loaded) => {
@@ -325,7 +426,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
 
   const mediaProgress =
     media && media.durationMs > 0
-      ? Math.max(0, Math.min(1, media.positionMs / media.durationMs))
+      ? Math.max(0, Math.min(1, livePosMs / media.durationMs))
       : 0;
 
   const parentGlassEnv = useGlassEnvironment();
@@ -581,25 +682,63 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                   </View>
 
                   {media.durationMs > 0 && (
-                    <View style={styles.progressRow}>
-                      <Text style={styles.timeStamp}>
-                        {formatMs(media.positionMs)}
-                      </Text>
-                      <View style={styles.progressTrack}>
+                    <View
+                      style={styles.progressBlock}
+                      onStartShouldSetResponder={() => true}
+                    >
+                      <GestureDetector gesture={scrubGesture}>
                         <View
-                          style={[
-                            styles.progressFill,
-                            { width: `${Math.round(mediaProgress * 100)}%` },
-                          ]}
-                        />
+                          style={styles.scrubTouchArea}
+                          onLayout={(e: LayoutChangeEvent) => {
+                            const w = e.nativeEvent.layout.width;
+                            if (w > 0) setScrubWidth(w);
+                          }}
+                        >
+                          <View style={styles.progressTrack}>
+                            <View
+                              style={[
+                                styles.progressFill,
+                                { width: `${Math.round(mediaProgress * 100)}%` },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      </GestureDetector>
+                      <View style={styles.timeRow}>
+                        <Text style={styles.timeStamp}>
+                          {formatMs(livePosMs)}
+                        </Text>
+                        <Text style={styles.timeStamp}>
+                          -{formatMs(Math.max(0, media.durationMs - livePosMs))}
+                        </Text>
                       </View>
-                      <Text style={styles.timeStamp}>
-                        -{formatMs(Math.max(0, media.durationMs - media.positionMs))}
-                      </Text>
                     </View>
                   )}
 
                   <View style={styles.mediaControls}>
+                    {primaryCustomAction ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          hapticSelection();
+                          triggerCustomAction(primaryCustomAction.action);
+                        }}
+                        hitSlop={10}
+                      >
+                        <Ionicons
+                          name={resolveCustomActionVisual(primaryCustomAction).icon}
+                          size={21}
+                          color={
+                            resolveCustomActionVisual(primaryCustomAction).active
+                              ? COLORS.accentGreen
+                              : COLORS.textSecondary
+                          }
+                        />
+                      </Pressable>
+                    ) : (
+                      <View style={styles.controlSpacer} />
+                    )}
+
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
@@ -642,7 +781,59 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                         color={COLORS.textPrimary}
                       />
                     </Pressable>
+
+                    {secondaryCustomAction ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          hapticSelection();
+                          triggerCustomAction(secondaryCustomAction.action);
+                        }}
+                        hitSlop={10}
+                      >
+                        <Ionicons
+                          name={resolveCustomActionVisual(secondaryCustomAction).icon}
+                          size={20}
+                          color={
+                            resolveCustomActionVisual(secondaryCustomAction).active
+                              ? COLORS.accentGreen
+                              : COLORS.textSecondary
+                          }
+                        />
+                      </Pressable>
+                    ) : (
+                      <View style={styles.controlSpacer} />
+                    )}
                   </View>
+
+                  {/* Active Audio Output Device Pill */}
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      hapticLight();
+                      SystemControlBridge.openBluetoothSettings();
+                    }}
+                    style={styles.audioOutputPill}
+                  >
+                    <Ionicons
+                      name={
+                        sys.state.audioOutputType === 'bluetooth'
+                          ? 'bluetooth'
+                          : sys.state.audioOutputType === 'headphones'
+                            ? 'headset-outline'
+                            : 'phone-portrait-outline'
+                      }
+                      size={13}
+                      color={
+                        sys.state.audioOutputType === 'bluetooth'
+                          ? COLORS.accentBlue
+                          : COLORS.textSecondary
+                      }
+                    />
+                    <Text style={styles.audioOutputText} numberOfLines={1}>
+                      {sys.state.audioOutputName || 'Phone Speaker'}
+                    </Text>
+                  </Pressable>
                 </LiquidGlassSurface>
               </Pressable>
             )}
@@ -1057,6 +1248,39 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.textSecondary,
+  },
+  progressBlock: {
+    gap: 2,
+  },
+  scrubTouchArea: {
+    height: 22,
+    justifyContent: 'center',
+  },
+  timeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  controlSpacer: {
+    width: 22,
+  },
+  audioOutputPill: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    marginTop: 2,
+  },
+  audioOutputText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    maxWidth: 180,
   },
   customizeActivePill: {
     backgroundColor: 'rgba(255, 255, 255, 0.28)',
