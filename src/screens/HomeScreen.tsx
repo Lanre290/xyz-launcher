@@ -102,6 +102,8 @@ import {
   saveGestureConfig,
 } from '../services/gestureService';
 import { GesturesBridge } from '../native/gesturesBridge';
+import { LockScreenBridge } from '../native/lockScreenBridge';
+import { loadLockClockConfig } from '../services/lockClockService';
 import { SystemControlBridge } from '../native/systemBridge';
 import {
   nextWidgetGlassStyle,
@@ -283,6 +285,21 @@ export const HomeScreen: React.FC = () => {
     });
     return () => sub.remove();
   }, [homeScale, searchVisible]);
+
+  // Real Wake-Over-Lock-Screen listener: when enabled, waking the phone shows xyz's Liquid Glass Lock Screen
+  useEffect(() => {
+    const unsub = LockScreenBridge.subscribeScreenWoke((isLocked) => {
+      if (!isLocked) return;
+      loadLockClockConfig()
+        .then((cfg) => {
+          if (cfg.showOnScreenWake) {
+            setLockCoverVisible(true);
+          }
+        })
+        .catch(() => {});
+    });
+    return unsub;
+  }, []);
 
   // Android Home Launcher Back button handling: close overlays or return to Page 0, never exit launcher
   useEffect(() => {
@@ -606,6 +623,11 @@ export const HomeScreen: React.FC = () => {
       saveLauncherPrefs(next);
       return next;
     });
+    if (patch.backdropMode === 'custom-photo' && patch.customWallpaperUri) {
+      LockScreenBridge.applyWallpaperToLockScreen(patch.customWallpaperUri).catch(
+        () => {}
+      );
+    }
   }, []);
 
   const handleSaveCustomLabel = useCallback(

@@ -47,6 +47,15 @@ import {
   WeatherSnapshot,
 } from '../services/weatherService';
 import { WeatherCityPickerModal } from '../components/widgets/WeatherCityPickerModal';
+import { LiquidGlassClockText } from '../components/LiquidGlassClockText';
+import { LockClockCustomizerSheet } from '../components/LockClockCustomizerSheet';
+import {
+  DEFAULT_LOCK_CLOCK_CONFIG,
+  loadLockClockConfig,
+  LockClockConfig,
+  saveLockClockConfig,
+} from '../services/lockClockService';
+import { LockScreenBridge } from '../native/lockScreenBridge';
 import { launchApp } from '../native/launcherBridge';
 import { useNotificationsAndMedia } from '../hooks/useNotificationsAndMedia';
 import { useSystemControls } from '../hooks/useSystemControls';
@@ -87,14 +96,6 @@ function formatMs(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-type LockClockStyle = 'classic' | 'tall-glass' | 'bold-editorial' | 'minimal-mono';
-const CLOCK_STYLES: LockClockStyle[] = [
-  'classic',
-  'tall-glass',
-  'bold-editorial',
-  'minimal-mono',
-];
-
 export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   visible,
   blurTarget,
@@ -102,7 +103,10 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(visible);
-  const [clockStyleIdx, setClockStyleIdx] = useState(0);
+  const [clockConfig, setClockConfig] = useState<LockClockConfig>(
+    DEFAULT_LOCK_CLOCK_CONFIG
+  );
+  const [customizerVisible, setCustomizerVisible] = useState(false);
   const [notifTab, setNotifTab] = useState<'active' | 'history'>('active');
   const [historyItems, setHistoryItems] = useState<GlassNotificationItem[]>([]);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
@@ -125,6 +129,30 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
     previousTrack,
   } = useNotificationsAndMedia(mounted);
   const sys = useSystemControls(mounted);
+
+  useEffect(() => {
+    loadLockClockConfig().then((loaded) => {
+      setClockConfig(loaded);
+      LockScreenBridge.setShowWhenLocked(loaded.showOnScreenWake).catch(() => {});
+    });
+  }, []);
+
+  const handleUpdateClockConfig = (patch: Partial<LockClockConfig>) => {
+    setClockConfig((prev) => {
+      const next = { ...prev, ...patch };
+      saveLockClockConfig(next);
+      if (patch.showOnScreenWake !== undefined) {
+        LockScreenBridge.setShowWhenLocked(next.showOnScreenWake).catch(() => {});
+      }
+      return next;
+    });
+  };
+
+  const handleDismissAndUnlock = () => {
+    setCustomizerVisible(false);
+    LockScreenBridge.requestUnlock().catch(() => {});
+    onClose();
+  };
 
   useEffect(() => {
     if (!mounted || notifTab !== 'history') return;
@@ -178,8 +206,6 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
     };
   }, [mounted]);
 
-  const activeClockStyle = CLOCK_STYLES[clockStyleIdx % CLOCK_STYLES.length];
-
   const progress = useSharedValue(0);
   const dragY = useSharedValue(0);
 
@@ -228,7 +254,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         .onEnd((e) => {
           if (e.translationY < -76 || e.velocityY < -650) {
             runOnJS(hapticLight)();
-            runOnJS(onClose)();
+            runOnJS(handleDismissAndUnlock)();
           } else {
             dragY.value = withSpring(0, GLASS_SPRING_FLUID);
           }
@@ -326,15 +352,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             },
           ]}
         >
-          {/* Customizable Translucent Liquid Glass Clock + Battery/Charging Pill */}
+          {/* iOS 26.2 Stretched Liquid Glass Clock + Customize Pill */}
           <View style={styles.clockBlock}>
-            <Pressable
-              onPress={() => {
-                hapticSelection();
-                setClockStyleIdx((i) => (i + 1) % CLOCK_STYLES.length);
-              }}
-              style={styles.datePillRow}
-            >
+            <View style={styles.datePillRow}>
               <Text style={styles.dateText}>{dateLabel}</Text>
               {sys.state.batteryPercent >= 0 && (
                 <View style={styles.lockBatteryPill}>
@@ -357,18 +377,40 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                   </Text>
                 </View>
               )}
-            </Pressable>
-            <Pressable onPress={onClose}>
-              <Text
+              <Pressable
+                onPress={() => {
+                  hapticSelection();
+                  setCustomizerVisible((v) => !v);
+                }}
                 style={[
-                  styles.timeText,
-                  activeClockStyle === 'tall-glass' && styles.timeTallGlass,
-                  activeClockStyle === 'bold-editorial' && styles.timeBoldEditorial,
-                  activeClockStyle === 'minimal-mono' && styles.timeMinimalMono,
+                  styles.lockBatteryPill,
+                  customizerVisible && styles.customizeActivePill,
                 ]}
+                hitSlop={8}
               >
-                {hours}:{minutes}
-              </Text>
+                <Ionicons
+                  name="color-wand-outline"
+                  size={12}
+                  color={COLORS.textPrimary}
+                />
+                <Text style={styles.customizePillText}>
+                  {customizerVisible ? 'Done' : 'Glass'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleDismissAndUnlock}
+              onLongPress={() => {
+                hapticSelection();
+                setCustomizerVisible(true);
+              }}
+              delayLongPress={260}
+            >
+              <LiquidGlassClockText
+                timeString={`${hours}:${minutes}`}
+                config={clockConfig}
+              />
             </Pressable>
 
             {/* Lock Cover Mini Widget Chips: Weather, Next Alarm & Bluetooth Battery */}
@@ -425,7 +467,21 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             </View>
           </View>
 
-          {/* Scrollable Media Player + Notification Feed */}
+          {/* Live iOS 26.2 Font & Color Liquid Glass Slider Sheet OR Notification Feed */}
+          {customizerVisible ? (
+            <ScrollView
+              style={styles.feed}
+              contentContainerStyle={styles.feedContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <LockClockCustomizerSheet
+                visible={customizerVisible}
+                config={clockConfig}
+                onUpdate={handleUpdateClockConfig}
+                onClose={() => setCustomizerVisible(false)}
+              />
+            </ScrollView>
+          ) : (
           <ScrollView
             style={styles.feed}
             contentContainerStyle={styles.feedContent}
@@ -835,6 +891,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
               remains secured by One UI
             </Text>
           </ScrollView>
+          )}
 
           {/* Bottom Lock-Style Circular Flashlight & Camera Shortcuts */}
           <View style={styles.bottomRow}>
@@ -949,6 +1006,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.textSecondary,
+  },
+  customizeActivePill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  customizePillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
   },
   miniWidgetsRow: {
     flexDirection: 'row',
