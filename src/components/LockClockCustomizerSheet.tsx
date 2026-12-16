@@ -109,9 +109,9 @@ export const LockClockCustomizerSheet: React.FC<
   return (
     <View style={styles.sheetWrap}>
       <LiquidGlassSurface
-        variant="frosted"
+        variant="dock"
         borderRadius={RADII.dock}
-        blurEnabled={false}
+        refract
         contentStyle={styles.content}
       >
         <View style={styles.header}>

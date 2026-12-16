@@ -99,10 +99,12 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
     useEffect(() => {
       if (!refract) return;
       const raf = requestAnimationFrame(remeasureNow);
-      const t = setTimeout(remeasureNow, 180);
+      const t1 = setTimeout(remeasureNow, 180);
+      const t2 = setTimeout(remeasureNow, 380);
       return () => {
         cancelAnimationFrame(raf);
-        clearTimeout(t);
+        clearTimeout(t1);
+        clearTimeout(t2);
       };
     }, [refract, screenWidth, screenHeight, remeasureNow]);
 

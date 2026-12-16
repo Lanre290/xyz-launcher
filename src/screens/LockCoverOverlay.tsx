@@ -499,9 +499,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                 }}
               >
                 <LiquidGlassSurface
-                  variant="clear"
+                  variant="dock"
                   borderRadius={RADII.widget}
-                  blurEnabled={false}
+                  refract
                   style={styles.mediaCard}
                   contentStyle={styles.mediaContent}
                 >
@@ -655,7 +655,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                   <LiquidGlassSurface
                     variant="pill"
                     borderRadius={RADII.pill}
-                    blurEnabled={false}
+                    refract
                     contentStyle={styles.clearBtn}
                   >
                     <Ionicons
@@ -671,9 +671,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             {/* Permission Onboarding or Real Grouped Notification Cards */}
             {!accessEnabled ? (
               <LiquidGlassSurface
-                variant="frosted"
+                variant="dock"
                 borderRadius={RADII.card}
-                blurEnabled={false}
+                refract
                 contentStyle={styles.onboardingCard}
               >
                 <Ionicons
@@ -705,9 +705,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             ) : notifTab === 'history' ? (
               historyItems.length === 0 ? (
                 <LiquidGlassSurface
-                  variant="clear"
+                  variant="dock"
                   borderRadius={RADII.card}
-                  blurEnabled={false}
+                  refract
                   contentStyle={styles.emptyNotifCard}
                 >
                   <Text style={styles.emptyNotifText}>
@@ -727,9 +727,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                     }}
                   >
                     <LiquidGlassSurface
-                      variant="clear"
+                      variant="dock"
                       borderRadius={RADII.card}
-                      blurEnabled={false}
+                      refract
                       style={styles.notifCard}
                       contentStyle={styles.notifContent}
                     >
@@ -902,9 +902,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
               }}
             >
               <LiquidGlassSurface
-                variant="clear"
+                variant="dock"
                 borderRadius={RADII.pill}
-                blurEnabled={false}
+                refract
                 style={styles.shortcutCircle}
                 contentStyle={[
                   styles.shortcutInner,
@@ -931,9 +931,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
               }}
             >
               <LiquidGlassSurface
-                variant="clear"
+                variant="dock"
                 borderRadius={RADII.pill}
-                blurEnabled={false}
+                refract
                 style={styles.shortcutCircle}
                 contentStyle={styles.shortcutInner}
               >
