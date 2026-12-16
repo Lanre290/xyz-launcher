@@ -567,21 +567,22 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                       contentStyle={styles.mediaContent}
                     >
                       <View style={styles.mediaHeader}>
-                        {media.artworkUri ? (
-                          <Image
-                            source={{ uri: media.artworkUri }}
-                            style={styles.mediaArtwork}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={styles.mediaArtworkFallback}>
-                            <Ionicons
-                              name="musical-notes"
-                              size={20}
-                              color={COLORS.textPrimary}
+                        {!showAlbumArtBg &&
+                          (media.artworkUri ? (
+                            <Image
+                              source={{ uri: media.artworkUri }}
+                              style={styles.mediaArtwork}
+                              resizeMode="cover"
                             />
-                          </View>
-                        )}
+                          ) : (
+                            <View style={styles.mediaArtworkFallback}>
+                              <Ionicons
+                                name="musical-notes"
+                                size={20}
+                                color={COLORS.textPrimary}
+                              />
+                            </View>
+                          ))}
                         <View style={styles.mediaMeta}>
                           <Text style={styles.mediaTitle} numberOfLines={1}>
                             {media.title || 'Now Playing'}
@@ -876,7 +877,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: 'rgba(10, 14, 24, 0.28)',
   },
   notifIconCircle: {
     width: 36,
@@ -922,7 +922,6 @@ const styles = StyleSheet.create({
   mediaContent: {
     padding: 14,
     gap: 10,
-    backgroundColor: 'rgba(10, 14, 24, 0.26)',
   },
   mediaHeader: {
     flexDirection: 'row',
