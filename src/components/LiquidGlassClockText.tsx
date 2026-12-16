@@ -13,6 +13,8 @@ import { LockClockConfig, LockClockFontId } from '../services/lockClockService';
 export interface LiquidGlassClockTextProps {
   timeString: string;
   config: LockClockConfig;
+  /** Compact mode when notifications or media are visible on the Lock Screen */
+  compact?: boolean;
   width?: number;
 }
 
@@ -39,18 +41,23 @@ function resolveSkiaFontFamily(fontId: LockClockFontId): string {
 }
 
 /**
- * iOS 26.2 Liquid Glass Lock Screen Clock:
- * Renders giant vertically stretched numerals with:
- * - Translucent refractive fill controlled continuously by `glassIntensity` (0.08 -> 1.0)
- * - Diagonal specular glass sheen gradient
- * - Crisp luminous 3D glass bezel rim stroke (so wallpaper shines right through the digits!)
- * - Clean switch to opaque `Solid` material
+ * Clean Apple iOS 26 Liquid Glass Lock Screen Clock:
+ * Pure translucent glass fill + razor-sharp luminous Fresnel rim stroke,
+ * zero muddy drop shadows or double-offset smudges.
  */
 export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
-  React.memo(({ timeString, config, width = 340 }) => {
-    const fontSize = config.font === 'mono' ? 96 : 112;
-    const stretchY = Math.max(1.0, Math.min(1.6, config.stretchY));
-    const canvasHeight = Math.round(fontSize * stretchY * 1.06);
+  React.memo(({ timeString, config, compact = false, width = 340 }) => {
+    const fontSize = compact
+      ? config.font === 'mono'
+        ? 86
+        : 102
+      : config.font === 'mono'
+        ? 102
+        : 122;
+
+    const baseStretch = Math.max(1.0, Math.min(1.6, config.stretchY));
+    const stretchY = compact ? Math.min(baseStretch, 1.12) : baseStretch;
+    const canvasHeight = Math.round(fontSize * stretchY * 1.04);
 
     const skiaFont = useMemo(() => {
       try {
@@ -61,7 +68,7 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
             config.font === 'editorial'
               ? '700'
               : config.font === 'tall'
-                ? '600'
+                ? '500'
                 : '300',
         });
       } catch {
@@ -69,25 +76,24 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
       }
     }, [config.font, fontSize]);
 
-    const intensity = Math.max(0.05, Math.min(1, config.glassIntensity));
+    const intensity = Math.max(0.06, Math.min(1, config.glassIntensity));
     const isSolid = config.material === 'solid';
 
-    // Glass mode: low intensity = hollow crystal bezel; high intensity = luminous frosted glass
+    // Clean, luminous Apple glass translucency (lets sky/wallpaper shine through cleanly)
     const fillTopAlpha = isSolid
-      ? Math.max(0.78, intensity)
-      : 0.06 + intensity * 0.72;
+      ? Math.max(0.82, intensity)
+      : 0.14 + intensity * 0.62;
     const fillMidAlpha = isSolid
-      ? Math.max(0.84, intensity)
-      : 0.02 + intensity * 0.56;
+      ? Math.max(0.88, intensity)
+      : 0.08 + intensity * 0.50;
     const fillBotAlpha = isSolid
-      ? Math.max(0.75, intensity)
-      : 0.08 + intensity * 0.66;
+      ? Math.max(0.80, intensity)
+      : 0.16 + intensity * 0.58;
 
-    const rimAlpha = isSolid ? 0.35 : 0.72 + (1 - intensity) * 0.24;
-    const innerRimAlpha = isSolid ? 0.0 : 0.34;
+    const rimTopAlpha = isSolid ? 0.30 : 0.88;
+    const rimBotAlpha = isSolid ? 0.25 : 0.72;
 
     if (!skiaFont) {
-      // Safe React Native fallback if Skia font matching fails on an unusual device
       return (
         <View style={[styles.fallbackWrap, { height: canvasHeight }]}>
           <Text
@@ -117,20 +123,11 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
       >
         <Canvas style={{ width, height: canvasHeight }}>
           <Group transform={[{ scaleY: stretchY }]}>
-            {/* 1. Soft refractive drop shadow behind the glass numerals */}
-            <SkiaText
-              x={drawX}
-              y={baselineY + 3}
-              text={timeString}
-              font={skiaFont}
-              color="rgba(0, 0, 0, 0.26)"
-            />
-
-            {/* 2. Translucent Liquid Glass body fill (controlled by slider) */}
+            {/* 1. Pure Liquid Glass translucent fill */}
             <SkiaText x={drawX} y={baselineY} text={timeString} font={skiaFont}>
               <LinearGradient
                 start={vec(drawX, 0)}
-                end={vec(drawX + measuredWidth, fontSize)}
+                end={vec(drawX, fontSize)}
                 colors={[
                   hexToRgba(config.tintColor, fillTopAlpha),
                   hexToRgba(config.tintColor, fillMidAlpha),
@@ -139,35 +136,22 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
               />
             </SkiaText>
 
-            {/* 3. Subtle cool-cyan inner bevel refraction edge (visible in Glass mode) */}
-            {!isSolid && (
-              <SkiaText
-                x={drawX - 0.8}
-                y={baselineY - 0.8}
-                text={timeString}
-                font={skiaFont}
-                style="stroke"
-                strokeWidth={2.2}
-                color={`rgba(186, 230, 253, ${innerRimAlpha.toFixed(3)})`}
-              />
-            )}
-
-            {/* 4. Crisp outer Fresnel specular rim highlight */}
+            {/* 2. Razor-sharp Apple Fresnel specular glass rim */}
             <SkiaText
               x={drawX}
               y={baselineY}
               text={timeString}
               font={skiaFont}
               style="stroke"
-              strokeWidth={isSolid ? 1.0 : 1.8}
+              strokeWidth={isSolid ? 0.8 : 1.5}
             >
               <LinearGradient
                 start={vec(drawX, 0)}
                 end={vec(drawX + measuredWidth, fontSize)}
                 colors={[
-                  hexToRgba('#FFFFFF', rimAlpha),
-                  hexToRgba(config.tintColor, rimAlpha * 0.45),
-                  hexToRgba('#FFFFFF', rimAlpha * 0.88),
+                  hexToRgba('#FFFFFF', rimTopAlpha),
+                  hexToRgba(config.tintColor, rimTopAlpha * 0.62),
+                  hexToRgba('#FFFFFF', rimBotAlpha),
                 ]}
               />
             </SkiaText>
@@ -187,7 +171,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fallbackText: {
-    fontWeight: '200',
-    letterSpacing: -3,
+    fontWeight: '300',
+    letterSpacing: -2,
   },
 });
