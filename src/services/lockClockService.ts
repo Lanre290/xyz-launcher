@@ -14,6 +14,7 @@ export interface LockClockConfig {
   stretchY: number;
   tintColor: string;
   showOnScreenWake: boolean;
+  albumArtWallpaper: boolean;
 }
 
 export const DEFAULT_LOCK_CLOCK_CONFIG: LockClockConfig = {
@@ -23,6 +24,7 @@ export const DEFAULT_LOCK_CLOCK_CONFIG: LockClockConfig = {
   stretchY: 1.48,
   tintColor: '#FFFFFF',
   showOnScreenWake: false,
+  albumArtWallpaper: true,
 };
 
 export const LOCK_CLOCK_COLORS: Array<{ id: string; color: string }> = [

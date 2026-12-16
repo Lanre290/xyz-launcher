@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useImage } from '@shopify/react-native-skia';
 import {
   Gesture,
   GestureDetector,
@@ -26,9 +28,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   COLORS,
+  GlassEnvironmentProvider,
   LiquidGlassSurface,
   RADII,
   SPACING,
+  useGlassEnvironment,
 } from '../design-system';
 import {
   GlassNotificationItem,
@@ -324,9 +328,28 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
       ? Math.max(0, Math.min(1, media.positionMs / media.durationMs))
       : 0;
 
+  const parentGlassEnv = useGlassEnvironment();
+  const showAlbumArtBg = Boolean(
+    clockConfig.albumArtWallpaper && media?.artworkUri
+  );
+  const albumArtSkImage = useImage(showAlbumArtBg ? media!.artworkUri : null);
+
+  const lockGlassEnv = useMemo(
+    () =>
+      showAlbumArtBg && albumArtSkImage
+        ? {
+            ...parentGlassEnv,
+            backdropMode: 'custom-photo' as const,
+            wallpaperImage: albumArtSkImage,
+          }
+        : parentGlassEnv,
+    [showAlbumArtBg, albumArtSkImage, parentGlassEnv]
+  );
+
   if (!mounted) return null;
 
   return (
+    <GlassEnvironmentProvider value={lockGlassEnv}>
     <Animated.View
       style={[styles.overlayRoot, backdropAnimStyle]}
       pointerEvents={visible ? 'auto' : 'none'}
@@ -340,6 +363,25 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         tint="dark"
         style={StyleSheet.absoluteFill}
       />
+      {showAlbumArtBg && media?.artworkUri && (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image
+            source={{ uri: media.artworkUri }}
+            style={styles.albumBgImage}
+            resizeMode="cover"
+            blurRadius={14}
+          />
+          <LinearGradient
+            colors={[
+              'rgba(4, 8, 18, 0.36)',
+              'rgba(4, 8, 18, 0.18)',
+              'rgba(4, 8, 18, 0.56)',
+            ]}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      )}
       <GestureDetector gesture={dismissGesture}>
       <View style={styles.backdrop}>
         <Animated.View
@@ -949,6 +991,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         onClose={() => setWeatherPickerVisible(false)}
       />
     </Animated.View>
+    </GlassEnvironmentProvider>
   );
 };
 
@@ -965,6 +1008,14 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(6, 16, 34, 0.36)',
+  },
+  albumBgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    transform: [{ scale: 1.08 }],
   },
   container: {
     flex: 1,

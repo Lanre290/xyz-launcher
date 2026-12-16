@@ -220,6 +220,31 @@ export const LockClockCustomizerSheet: React.FC<
           })}
         </View>
 
+        {/* Album Art Lock Screen Wallpaper Toggle */}
+        <Pressable
+          style={styles.wakeRow}
+          onPress={() => {
+            hapticSelection();
+            onUpdate({ albumArtWallpaper: !config.albumArtWallpaper });
+          }}
+        >
+          <View style={styles.flexOne}>
+            <Text style={styles.wakeTitle}>Now Playing Cover Wallpaper</Text>
+            <Text style={styles.wakeSub}>
+              Use active song&apos;s album art as the Lock Screen background
+            </Text>
+          </View>
+          <Ionicons
+            name={
+              config.albumArtWallpaper ? 'checkmark-circle' : 'ellipse-outline'
+            }
+            size={22}
+            color={
+              config.albumArtWallpaper ? COLORS.accentGreen : COLORS.textMuted
+            }
+          />
+        </Pressable>
+
         {/* Real Wake-Over-Lock-Screen Toggle */}
         <Pressable
           style={styles.wakeRow}
