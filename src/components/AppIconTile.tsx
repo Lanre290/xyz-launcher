@@ -189,11 +189,18 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
           ) : (
             <View
               style={[
-                styles.standardIconFrame,
+                styles.iconShadow,
                 { width: size, height: size, ...shapeStyle },
               ]}
             >
-              {iconNode}
+              <View
+                style={[
+                  styles.standardIconFrame,
+                  { width: size, height: size, ...shapeStyle },
+                ]}
+              >
+                {iconNode}
+              </View>
             </View>
           )}
 
@@ -260,11 +267,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   iconShadow: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.24,
-    shadowRadius: 10,
-    elevation: 6,
+    boxShadow: '0px 4px 10px rgba(0, 0, 0, 0.20)',
   },
   badgePill: {
     position: 'absolute',

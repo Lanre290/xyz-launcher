@@ -443,11 +443,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   podSurface: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.24,
-    shadowRadius: 16,
-    elevation: 8,
+    boxShadow: '0px 8px 18px rgba(0, 0, 0, 0.20)',
   },
   podInner: {
     flex: 1,
