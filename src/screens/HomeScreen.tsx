@@ -1234,25 +1234,6 @@ export const HomeScreen: React.FC = () => {
           },
         ]}
       >
-        {/* Dynamic Island Live Activity Pill */}
-        {prefs.dynamicIslandEnabled && !editMode && !isOnAppLibrary && (
-          <DynamicIslandPill
-            activities={island.activities}
-            onPlayPause={island.playPause}
-            onNextTrack={island.nextTrack}
-            onPreviousTrack={island.previousTrack}
-            onOpenActivity={island.openActivity}
-            onOpenAppPackage={(pkg) => {
-              const target = appByPackage.get(pkg);
-              if (target) {
-                handleLaunchApp(target);
-              } else {
-                launchApp(pkg);
-              }
-            }}
-          />
-        )}
-
         {/* Active Focus Mode Indicator Pill */}
         {focusMode !== 'off' && !editMode && !isOnAppLibrary && (
           <View style={styles.bannerWrap}>
@@ -1888,6 +1869,26 @@ export const HomeScreen: React.FC = () => {
         onLaunchApp={handleLaunchApp}
         onRunAction={executeGestureAction}
       />
+
+      {/* Dynamic Island Live Activity Pill (floating fixed overlay above home elements, zero layout shift) */}
+      {prefs.dynamicIslandEnabled && !editMode && !isOnAppLibrary && (
+        <DynamicIslandPill
+          activities={island.activities}
+          topOffset={insets.top + 6}
+          onPlayPause={island.playPause}
+          onNextTrack={island.nextTrack}
+          onPreviousTrack={island.previousTrack}
+          onOpenActivity={island.openActivity}
+          onOpenAppPackage={(pkg) => {
+            const target = appByPackage.get(pkg);
+            if (target) {
+              handleLaunchApp(target);
+            } else {
+              launchApp(pkg);
+            }
+          }}
+        />
+      )}
 
       {/* Custom Gesture Remapper & Accessibility Setup Sheet */}
       <GestureSettingsModal

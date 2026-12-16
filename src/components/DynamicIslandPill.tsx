@@ -23,6 +23,7 @@ import {
 
 export interface DynamicIslandPillProps {
   activities: IslandActivity[];
+  topOffset?: number;
   onPlayPause: () => void;
   onNextTrack: () => void;
   onPreviousTrack: () => void;
@@ -114,6 +115,7 @@ const MiniEqBars: React.FC<{ playing: boolean; color: string }> = React.memo(
 export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
   ({
     activities,
+    topOffset = 10,
     onPlayPause,
     onNextTrack,
     onPreviousTrack,
@@ -198,12 +200,25 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
     };
 
     return (
-      <View style={styles.outerWrap} pointerEvents="box-none">
-        <Pressable
-          onPress={handleCompactPress}
-          accessibilityRole="button"
-          accessibilityLabel={`Dynamic Island: ${active.title}`}
+      <View style={styles.fixedLayer} pointerEvents="box-none">
+        {expanded && (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              hapticLight();
+              setExpanded(false);
+            }}
+          />
+        )}
+        <View
+          style={[styles.outerWrap, { top: topOffset }]}
+          pointerEvents="box-none"
         >
+          <Pressable
+            onPress={handleCompactPress}
+            accessibilityRole="button"
+            accessibilityLabel={`Dynamic Island: ${active.title}`}
+          >
           <Animated.View style={[styles.pill, containerStyle]}>
             {!expanded ? (
               /* COMPACT PILL */
@@ -440,16 +455,27 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
             )}
           </Animated.View>
         </Pressable>
+        </View>
       </View>
     );
   }
 );
 
 const styles = StyleSheet.create({
+  fixedLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 65,
+    elevation: 20,
+  },
   outerWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    marginBottom: 8,
-    zIndex: 40,
   },
   pill: {
     backgroundColor: 'rgba(8, 12, 22, 0.86)',
