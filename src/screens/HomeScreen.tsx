@@ -2033,6 +2033,9 @@ const styles = StyleSheet.create({
     rowGap: 10,
     paddingHorizontal: SPACING.md,
     marginBottom: SPACING.md,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
   },
   bottomControlsRow: {
     alignItems: 'center',

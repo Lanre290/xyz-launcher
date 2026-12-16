@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   SharedValue,
@@ -14,7 +14,6 @@ import {
   WALLPAPER_RUNTIME_EFFECT,
 } from '../design-system/liquidGlassShader';
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const PARALLAX_RANGE = 24;
 
 export interface LiquidBackdropProps {
@@ -50,7 +49,8 @@ export const LiquidBackdrop: React.FC<LiquidBackdropProps> = React.memo(
     dynamicTimeTint,
     focusDim,
   }) => {
-    const maxScroll = Math.max(1, (pageCount - 1) * SCREEN_WIDTH);
+    const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+    const maxScroll = Math.max(1, (pageCount - 1) * screenWidth);
 
     const parallaxStyle = useAnimatedStyle(() => {
       if (!scrollX) return {};
@@ -102,7 +102,7 @@ export const LiquidBackdrop: React.FC<LiquidBackdropProps> = React.memo(
               <Shader
                 source={WALLPAPER_RUNTIME_EFFECT}
                 uniforms={{
-                  resolution: [SCREEN_WIDTH, SCREEN_HEIGHT],
+                  resolution: [screenWidth, screenHeight],
                   preset: presetIdx,
                   parallaxX: 0,
                 }}

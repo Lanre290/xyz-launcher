@@ -55,7 +55,7 @@ export const GlassClockWidget: React.FC<GlassClockWidgetProps> = React.memo(
             contentStyle={styles.cardContent}
           >
             <View style={styles.topRow}>
-              <Text style={styles.kicker}>
+              <Text style={styles.kicker} numberOfLines={1}>
                 {dayName} · {monthDay}
               </Text>
               <Ionicons
@@ -64,10 +64,10 @@ export const GlassClockWidget: React.FC<GlassClockWidgetProps> = React.memo(
                 color={COLORS.textSecondary}
               />
             </View>
-            <Text style={styles.clock}>
+            <Text style={styles.clock} numberOfLines={1} adjustsFontSizeToFit>
               {hours}:{minutes}
             </Text>
-            <Text style={styles.subtle}>
+            <Text style={styles.subtle} numberOfLines={1}>
               {appCount > 0 ? `${appCount} apps · Notifications` : 'xyz'}
             </Text>
           </LiquidGlassSurface>
@@ -103,7 +103,9 @@ export const GlassClockWidget: React.FC<GlassClockWidgetProps> = React.memo(
                   size={15}
                   color={COLORS.textPrimary}
                 />
-                <Text style={styles.miniButtonText}>Control Centre</Text>
+                <Text style={styles.miniButtonText} numberOfLines={1}>
+                  Control Centre
+                </Text>
               </View>
 
               <View style={styles.miniRow}>
@@ -157,6 +159,9 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
     paddingHorizontal: SPACING.lg,
     marginBottom: SPACING.lg,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
   },
   cardPressable: {
     flex: 1,

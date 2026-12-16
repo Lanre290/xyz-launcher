@@ -1,9 +1,9 @@
-import React, { ComponentRef, useCallback, useRef, useState } from 'react';
+import React, { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Dimensions,
   LayoutChangeEvent,
   StyleProp,
   StyleSheet,
+  useWindowDimensions,
   View,
   ViewStyle,
 } from 'react-native';
@@ -26,8 +26,6 @@ import {
   LIQUID_GLASS_PHOTO_EFFECT,
   LIQUID_GLASS_PROCEDURAL_EFFECT,
 } from './liquidGlassShader';
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export interface LiquidGlassSurfaceProps {
   variant?: GlassMaterialVariant;
@@ -73,11 +71,40 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
     children,
   }) => {
     const env = useGlassEnvironment();
+    const { width: screenWidth, height: screenHeight } = useWindowDimensions();
     const resolvedTarget = blurTarget ?? env.blurTarget;
     const spec = GLASS_MATERIALS[variant];
 
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const [frame, setFrame] = useState({ x: 0, y: 0, width: 0, height: 0 });
+
+    const remeasureNow = useCallback(() => {
+      if (!refract) return;
+      const node = containerRef.current;
+      if (node && typeof node.measureInWindow === 'function') {
+        node.measureInWindow((x: number, y: number, w: number, h: number) => {
+          if (w <= 0 || h <= 0) return;
+          setFrame((prev) =>
+            Math.abs(prev.x - x) < 1 &&
+            Math.abs(prev.y - y) < 1 &&
+            Math.abs(prev.width - w) < 1 &&
+            Math.abs(prev.height - h) < 1
+              ? prev
+              : { x, y, width: w, height: h }
+          );
+        });
+      }
+    }, [refract]);
+
+    useEffect(() => {
+      if (!refract) return;
+      const raf = requestAnimationFrame(remeasureNow);
+      const t = setTimeout(remeasureNow, 180);
+      return () => {
+        cancelAnimationFrame(raf);
+        clearTimeout(t);
+      };
+    }, [refract, screenWidth, screenHeight, remeasureNow]);
 
     const measureFrame = useCallback(
       (e: LayoutChangeEvent) => {
@@ -156,7 +183,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
                       ],
                       cardSize: [frame.width, frame.height],
                       cardOrigin: [frame.x, frame.y],
-                      screenSize: [SCREEN_WIDTH, SCREEN_HEIGHT],
+                      screenSize: [screenWidth, screenHeight],
                       radius: effectiveRadius,
                       parallaxX: 0,
                       tintAlpha: spec.shaderTintAlpha,
@@ -177,7 +204,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
                     uniforms={{
                       cardSize: [frame.width, frame.height],
                       cardOrigin: [frame.x, frame.y],
-                      screenSize: [SCREEN_WIDTH, SCREEN_HEIGHT],
+                      screenSize: [screenWidth, screenHeight],
                       radius: effectiveRadius,
                       preset: backdropModeToPresetIndex(env.backdropMode),
                       parallaxX: 0,
