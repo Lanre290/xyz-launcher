@@ -203,11 +203,12 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
       <View style={styles.fixedLayer} pointerEvents="box-none">
         {expanded && (
           <Pressable
-            style={StyleSheet.absoluteFill}
+            style={styles.dismissBackdrop}
             onPress={() => {
               hapticLight();
               setExpanded(false);
             }}
+            accessibilityLabel="Collapse Dynamic Island"
           />
         )}
         <View
@@ -470,6 +471,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 65,
     elevation: 20,
+  },
+  dismissBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.001)',
   },
   outerWrap: {
     position: 'absolute',
