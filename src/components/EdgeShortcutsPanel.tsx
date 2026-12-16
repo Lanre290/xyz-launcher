@@ -1,11 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, LiquidGlassSurface, RADII } from '../design-system';
 import { InstalledApp } from '../native/launcherBridge';
@@ -13,8 +24,11 @@ import { EdgePanelSide, GestureAction } from '../services/gestureService';
 import {
   GLASS_SPRING_SNAPPY,
   hapticLight,
+  hapticSelection,
   scaleSpring,
 } from '../animations/springs';
+
+const EDGE_HANDLE_Y_KEY = '@projectglass/edge_handle_y_v1';
 
 export interface EdgeShortcutsPanelProps {
   enabled: boolean;
@@ -27,7 +41,8 @@ export interface EdgeShortcutsPanelProps {
   onRunAction: (action: GestureAction) => void;
 }
 
-const PANEL_WIDTH = 96;
+const PANEL_WIDTH = 152;
+const HANDLE_HEIGHT = 76;
 
 const QUICK_TOOLS: Array<{
   action: GestureAction;
@@ -54,8 +69,45 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
     onLaunchApp,
     onRunAction,
   }) => {
+    const insets = useSafeAreaInsets();
+    const { height: screenHeight } = useWindowDimensions();
+    const minY = insets.top + 48;
+    const maxY = Math.max(minY + 40, screenHeight - insets.bottom - 140);
+    const defaultY = Math.round(screenHeight * 0.36);
+
     const [mounted, setMounted] = useState(open);
     const progress = useSharedValue(open ? 1 : 0);
+    const handleY = useSharedValue(defaultY);
+    const dragStartY = useSharedValue(defaultY);
+    const draggingHandle = useSharedValue(0);
+
+    // Restore persisted handle vertical position
+    useEffect(() => {
+      AsyncStorage.getItem(EDGE_HANDLE_Y_KEY)
+        .then((raw) => {
+          const parsed = raw ? Number(raw) : NaN;
+          if (Number.isFinite(parsed)) {
+            const clamped = Math.max(minY, Math.min(maxY, parsed));
+            handleY.value = clamped;
+          }
+        })
+        .catch(() => {});
+    }, [minY, maxY, handleY]);
+
+    const persistHandleY = useCallback((y: number) => {
+      AsyncStorage.setItem(EDGE_HANDLE_Y_KEY, String(Math.round(y))).catch(
+        () => {}
+      );
+    }, []);
+
+    const openPanelFromGesture = useCallback(() => {
+      hapticLight();
+      onOpenChange(true);
+    }, [onOpenChange]);
+
+    const triggerDragHaptic = useCallback(() => {
+      hapticSelection();
+    }, []);
 
     useEffect(() => {
       if (open) {
@@ -68,12 +120,68 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
       }
     }, [open, progress]);
 
+    const handleGesture = useMemo(() => {
+      const pan = Gesture.Pan()
+        .minDistance(6)
+        .onStart(() => {
+          dragStartY.value = handleY.value;
+          draggingHandle.value = 1;
+          runOnJS(triggerDragHaptic)();
+        })
+        .onUpdate((e) => {
+          const next = Math.max(
+            minY,
+            Math.min(maxY, dragStartY.value + e.translationY)
+          );
+          handleY.value = next;
+        })
+        .onEnd((e) => {
+          draggingHandle.value = 0;
+          const inward =
+            side === 'right' ? -e.translationX : e.translationX;
+          if (inward > 34 && Math.abs(e.translationX) > Math.abs(e.translationY)) {
+            // Inward flick opens the Edge Panel directly
+            handleY.value = withSpring(
+              dragStartY.value,
+              scaleSpring(GLASS_SPRING_SNAPPY)
+            );
+            runOnJS(openPanelFromGesture)();
+          } else {
+            runOnJS(persistHandleY)(handleY.value);
+          }
+        })
+        .onFinalize(() => {
+          draggingHandle.value = 0;
+        });
+
+      const tap = Gesture.Tap().onEnd(() => {
+        runOnJS(openPanelFromGesture)();
+      });
+
+      return Gesture.Exclusive(pan, tap);
+    }, [
+      side,
+      minY,
+      maxY,
+      handleY,
+      dragStartY,
+      draggingHandle,
+      triggerDragHaptic,
+      openPanelFromGesture,
+      persistHandleY,
+    ]);
+
+    const handleAnimStyle = useAnimatedStyle(() => ({
+      top: handleY.value,
+      transform: [{ scale: draggingHandle.value ? 1.18 : 1 }],
+    }));
+
     const panelStyle = useAnimatedStyle(() => {
       const sign = side === 'right' ? 1 : -1;
       return {
         opacity: progress.value,
         transform: [
-          { translateX: (1 - progress.value) * (PANEL_WIDTH + 24) * sign },
+          { translateX: (1 - progress.value) * (PANEL_WIDTH + 28) * sign },
         ],
       };
     }, [side]);
@@ -82,30 +190,28 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
 
     return (
       <>
-        {/* Subtle Edge Handle Pill */}
+        {/* Draggable Edge Handle Pill (drag up/down to reposition, tap or swipe inward to open) */}
         {!open && (
-          <Pressable
-            onPress={() => {
-              hapticLight();
-              onOpenChange(true);
-            }}
-            hitSlop={16}
-            style={[
-              styles.handleTouch,
-              side === 'right' ? styles.handleRight : styles.handleLeft,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Open Edge Shortcuts Panel"
-          >
-            <View style={styles.handlePill} />
-          </Pressable>
+          <GestureDetector gesture={handleGesture}>
+            <Animated.View
+              style={[
+                styles.handleTouch,
+                side === 'right' ? styles.handleRight : styles.handleLeft,
+                handleAnimStyle,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Edge Shortcuts Handle"
+            >
+              <View style={styles.handlePill} />
+            </Animated.View>
+          </GestureDetector>
         )}
 
         {/* Slide-Out Liquid Glass Panel */}
         {mounted && (
           <View style={styles.overlayRoot} pointerEvents="box-none">
             <Pressable
-              style={StyleSheet.absoluteFill}
+              style={styles.dismissBackdrop}
               onPress={() => {
                 hapticLight();
                 onOpenChange(false);
@@ -147,7 +253,7 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
                         ) : (
                           <Ionicons
                             name="apps"
-                            size={20}
+                            size={24}
                             color={COLORS.textPrimary}
                           />
                         )}
@@ -172,7 +278,7 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
                     >
                       <Ionicons
                         name={tool.icon}
-                        size={17}
+                        size={21}
                         color={COLORS.textPrimary}
                       />
                       <Text style={styles.toolLabel} numberOfLines={1}>
@@ -193,10 +299,9 @@ export const EdgeShortcutsPanel: React.FC<EdgeShortcutsPanelProps> = React.memo(
 const styles = StyleSheet.create({
   handleTouch: {
     position: 'absolute',
-    top: '36%',
     zIndex: 35,
     paddingVertical: 14,
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
   },
   handleRight: {
     right: 0,
@@ -205,12 +310,12 @@ const styles = StyleSheet.create({
     left: 0,
   },
   handlePill: {
-    width: 5,
-    height: 68,
+    width: 6,
+    height: HANDLE_HEIGHT,
     borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.42)',
+    backgroundColor: 'rgba(255, 255, 255, 0.48)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.72)',
+    borderColor: 'rgba(255, 255, 255, 0.80)',
   },
   overlayRoot: {
     position: 'absolute',
@@ -221,32 +326,40 @@ const styles = StyleSheet.create({
     zIndex: 75,
     justifyContent: 'center',
   },
+  dismissBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.001)',
+  },
   panelWrap: {
     position: 'absolute',
     width: PANEL_WIDTH,
   },
   panelRight: {
-    right: 10,
+    right: 12,
   },
   panelLeft: {
-    left: 10,
+    left: 12,
   },
   panelContent: {
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   section: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
   },
   appBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 52,
+    height: 52,
+    borderRadius: 15,
     overflow: 'hidden',
     backgroundColor: 'rgba(255,255,255,0.14)',
     alignItems: 'center',
@@ -257,7 +370,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   divider: {
-    width: '72%',
+    width: '78%',
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(255,255,255,0.28)',
   },
@@ -265,19 +378,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
   toolBtn: {
-    width: 36,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    width: 58,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.13)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 4,
   },
   toolLabel: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
