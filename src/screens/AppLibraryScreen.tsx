@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
   },
   bigIconSlot: {
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -475,7 +475,7 @@ const styles = StyleSheet.create({
   },
   miniIconSlot: {
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -361,7 +361,7 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: 15,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },

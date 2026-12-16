@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   },
   miniSlot: {
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },

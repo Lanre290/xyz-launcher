@@ -168,7 +168,6 @@ export const AppIconTile: React.FC<AppIconTileProps> = React.memo(
             <View
               style={[
                 styles.standardIconFrame,
-                styles.iconShadow,
                 { width: size, height: size, borderRadius: radius },
               ]}
             >
@@ -226,7 +225,7 @@ const styles = StyleSheet.create({
   },
   standardIconFrame: {
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
