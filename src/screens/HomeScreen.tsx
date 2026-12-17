@@ -2078,6 +2078,8 @@ export const HomeScreen: React.FC = () => {
         visible={lockCoverVisible}
         blurTarget={blurTargetRef}
         appIcons={appIconsMap}
+        backdropMode={effectiveBackdrop}
+        customWallpaperUri={prefs.customWallpaperUri}
         onClose={() => setLockCoverVisible(false)}
       />
 

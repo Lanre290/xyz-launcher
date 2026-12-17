@@ -35,6 +35,8 @@ import { useSystemControls } from '../hooks/useSystemControls';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { LiquidGlassClockText } from '../components/LiquidGlassClockText';
 import { LockClockCustomizerSheet } from '../components/LockClockCustomizerSheet';
+import { LiquidBackdrop } from '../components/LiquidBackdrop';
+import { BackdropMode } from '../services/layoutService';
 import {
   DEFAULT_LOCK_CLOCK_CONFIG,
   loadLockClockConfig,
@@ -53,6 +55,8 @@ export interface LockCoverOverlayProps {
   blurTarget?: RefObject<ComponentRef<typeof View> | null>;
   /** Real app icons (packageName -> iconUri) so Lock Screen notifications show true app icons */
   appIcons?: Record<string, string>;
+  backdropMode?: BackdropMode;
+  customWallpaperUri?: string | null;
   onClose: () => void;
 }
 
@@ -158,6 +162,8 @@ function isRealLockScreenAlert(
 export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   visible,
   appIcons,
+  backdropMode = 'liquid-ocean',
+  customWallpaperUri = null,
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
@@ -447,16 +453,21 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
           />
         </View>
       ) : (
-        <LinearGradient
-          colors={[
-            'rgba(0, 0, 0, 0.20)',
-            'rgba(0, 0, 0, 0.04)',
-            'rgba(0, 0, 0, 0.34)',
-          ]}
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <LiquidBackdrop
+            mode={backdropMode === 'system-wallpaper' ? 'liquid-ocean' : backdropMode}
+            customWallpaperUri={customWallpaperUri}
+          />
+          <LinearGradient
+            colors={[
+              'rgba(0, 0, 0, 0.20)',
+              'rgba(0, 0, 0, 0.04)',
+              'rgba(0, 0, 0, 0.34)',
+            ]}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
       )}
 
       <Animated.View
