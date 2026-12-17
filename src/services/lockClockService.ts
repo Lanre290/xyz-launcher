@@ -20,8 +20,8 @@ export interface LockClockConfig {
 export const DEFAULT_LOCK_CLOCK_CONFIG: LockClockConfig = {
   font: 'tall',
   material: 'glass',
-  glassIntensity: 0.28,
-  stretchY: 1.48,
+  glassIntensity: 0.24,
+  stretchY: 1.95,
   tintColor: '#FFFFFF',
   showOnScreenWake: false,
   albumArtWallpaper: true,

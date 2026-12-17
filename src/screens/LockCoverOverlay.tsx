@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useImage } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -23,14 +22,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import {
-  COLORS,
-  GlassEnvironmentProvider,
-  LiquidGlassSurface,
-  RADII,
-  SPACING,
-  useGlassEnvironment,
-} from '../design-system';
+import { COLORS } from '../design-system';
 import {
   GlassNotificationItem,
   MediaCustomAction,
@@ -59,6 +51,8 @@ import {
 export interface LockCoverOverlayProps {
   visible: boolean;
   blurTarget?: RefObject<ComponentRef<typeof View> | null>;
+  /** Real app icons (packageName -> iconUri) so Lock Screen notifications show true app icons */
+  appIcons?: Record<string, string>;
   onClose: () => void;
 }
 
@@ -128,8 +122,42 @@ function resolveCustomActionVisual(ca: MediaCustomAction): {
   return { icon: 'sparkles-outline', active: false };
 }
 
+/**
+ * Filters out noisy Android system/ongoing/media-duplicate notifications
+ * (like "Charging", "MediaOngoingActivity", and Spotify's duplicate transport card)
+ * so only clean, real user alerts show on the Lock Screen — just like Apple iOS 26.
+ */
+function isRealLockScreenAlert(
+  item: GlassNotificationItem,
+  activeMediaPackage?: string
+): boolean {
+  if (item.isOngoing) return false;
+  if (
+    item.category === 'transport' ||
+    item.category === 'sys' ||
+    item.category === 'service'
+  ) {
+    return false;
+  }
+  const titleLower = item.title.toLowerCase();
+  const pkgLower = item.packageName.toLowerCase();
+  if (
+    titleLower.includes('mediaongoingactivity') ||
+    titleLower.startsWith('charging') ||
+    pkgLower === 'android' ||
+    pkgLower === 'com.android.systemui'
+  ) {
+    return false;
+  }
+  if (activeMediaPackage && item.packageName === activeMediaPackage) {
+    return false;
+  }
+  return true;
+}
+
 export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   visible,
+  appIcons,
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
@@ -337,6 +365,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   const groupedNotifications = useMemo<NotificationGroup[]>(() => {
     const map = new Map<string, GlassNotificationItem[]>();
     for (const item of notifications) {
+      if (!isRealLockScreenAlert(item, media?.packageName)) continue;
       const groupId = item.groupKey || item.packageName;
       const existing = map.get(groupId) ?? [];
       existing.push(item);
@@ -348,9 +377,11 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
       count: items.length,
       items,
     }));
-  }, [notifications]);
+  }, [notifications, media?.packageName]);
 
-  const hours = now.getHours().toString();
+  // Clean 12-hour Apple Lock Screen clock format ("9:41", "1:51")
+  const rawHour = now.getHours() % 12;
+  const displayHour = rawHour === 0 ? '12' : String(rawHour);
   const minutes = now.getMinutes().toString().padStart(2, '0');
   const dateLabel = now.toLocaleDateString(undefined, {
     weekday: 'short',
@@ -359,105 +390,88 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   });
 
   const hasMedia = Boolean(media && (media.title || media.artist));
-  const hasBottomContent = hasMedia || groupedNotifications.length > 0;
   const mediaProgress =
     media && media.durationMs > 0
       ? Math.max(0, Math.min(1, livePosMs / media.durationMs))
       : 0;
 
-  const parentGlassEnv = useGlassEnvironment();
   const showAlbumArtBg = Boolean(
     clockConfig.albumArtWallpaper && media?.artworkUri
-  );
-  const albumArtSkImage = useImage(showAlbumArtBg ? media!.artworkUri : null);
-
-  const lockGlassEnv = useMemo(
-    () =>
-      showAlbumArtBg && albumArtSkImage
-        ? {
-            ...parentGlassEnv,
-            backdropMode: 'custom-photo' as const,
-            wallpaperImage: albumArtSkImage,
-          }
-        : parentGlassEnv,
-    [showAlbumArtBg, albumArtSkImage, parentGlassEnv]
   );
 
   if (!mounted) return null;
 
   return (
-    <GlassEnvironmentProvider value={lockGlassEnv}>
-      <Animated.View
-        style={[styles.overlayRoot, backdropAnimStyle]}
-        pointerEvents={visible ? 'auto' : 'none'}
-        renderToHardwareTextureAndroid
-      >
-        {/* Crisp Full-Bleed Wallpaper (Active Album Cover when playing, or clean transparent view over Home Wallpaper) */}
-        {showAlbumArtBg && media?.artworkUri ? (
-          <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <Image
-              source={{ uri: media.artworkUri }}
-              style={styles.albumBgImage}
-              resizeMode="cover"
-            />
-            <LinearGradient
-              colors={[
-                'rgba(0, 0, 0, 0.24)',
-                'rgba(0, 0, 0, 0.04)',
-                'rgba(0, 0, 0, 0.42)',
-              ]}
-              locations={[0, 0.45, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-        ) : (
+    <Animated.View
+      style={[styles.overlayRoot, backdropAnimStyle]}
+      pointerEvents={visible ? 'auto' : 'none'}
+      renderToHardwareTextureAndroid
+    >
+      {/* Full-Screen Sharp Album Cover Wallpaper when music is playing */}
+      {showAlbumArtBg && media?.artworkUri ? (
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Image
+            source={{ uri: media.artworkUri }}
+            style={styles.albumBgImage}
+            resizeMode="cover"
+          />
           <LinearGradient
             colors={[
               'rgba(0, 0, 0, 0.22)',
-              'rgba(0, 0, 0, 0.05)',
-              'rgba(0, 0, 0, 0.34)',
+              'rgba(0, 0, 0, 0.02)',
+              'rgba(0, 0, 0, 0.44)',
             ]}
             locations={[0, 0.45, 1]}
             style={StyleSheet.absoluteFill}
-            pointerEvents="none"
           />
-        )}
+        </View>
+      ) : (
+        <LinearGradient
+          colors={[
+            'rgba(0, 0, 0, 0.20)',
+            'rgba(0, 0, 0, 0.04)',
+            'rgba(0, 0, 0, 0.34)',
+          ]}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+      )}
 
-        <GestureDetector gesture={dismissGesture}>
-          <Animated.View
-            style={[
-              styles.container,
-              animStyle,
-              {
-                paddingTop: insets.top + 22,
-                paddingBottom: Math.max(insets.bottom, 16),
-              },
-            ]}
+      <GestureDetector gesture={dismissGesture}>
+        <Animated.View
+          style={[
+            styles.container,
+            animStyle,
+            {
+              paddingTop: insets.top + 18,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
+          {/* TOP: Clean Apple Date + Ultra-Tall Stretched Liquid Glass Clock (Long-press to customize) */}
+          <Pressable
+            onLongPress={() => {
+              hapticSelection();
+              setCustomizerVisible((v) => !v);
+            }}
+            delayLongPress={260}
+            style={styles.clockBlock}
           >
-            {/* TOP: Clean Apple Date + Giant Stretched Liquid Glass Clock (Long-press clock to customize) */}
-            <Pressable
-              onLongPress={() => {
-                hapticSelection();
-                setCustomizerVisible((v) => !v);
-              }}
-              delayLongPress={260}
-              style={styles.clockBlock}
-            >
-              <Text style={styles.dateText}>{dateLabel}</Text>
-              <LiquidGlassClockText
-                timeString={`${hours}:${minutes}`}
-                config={clockConfig}
-                compact={hasBottomContent || customizerVisible}
-              />
-            </Pressable>
+            <Text style={styles.dateText}>{dateLabel}</Text>
+            <LiquidGlassClockText
+              timeString={`${displayHour}:${minutes}`}
+              config={clockConfig}
+            />
+          </Pressable>
 
-            {/* MIDDLE/BOTTOM: Either Font & Color Customizer Sheet OR Bottom-Anchored Notifications + Media */}
-            {customizerVisible ? (
-              <ScrollView
-                style={styles.bottomStack}
-                contentContainerStyle={styles.bottomStackContent}
-                showsVerticalScrollIndicator={false}
-              >
+          {/* OPEN MIDDLE SPACE — lets the full-screen album cover / wallpaper breathe cleanly! */}
+          <View style={styles.openSpacer} pointerEvents="none" />
+
+          {/* BOTTOM STACK: Either Font & Color Customizer OR Compact Bottom-Third Notifications + Now Playing */}
+          {customizerVisible ? (
+            <View style={styles.customizerArea}>
+              <ScrollView showsVerticalScrollIndicator={false}>
                 <LockClockCustomizerSheet
                   visible={customizerVisible}
                   config={clockConfig}
@@ -465,74 +479,69 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                   onClose={() => setCustomizerVisible(false)}
                 />
               </ScrollView>
-            ) : (
-              <ScrollView
-                style={styles.bottomStack}
-                contentContainerStyle={styles.bottomStackContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {/* Compact Apple-Style Liquid Glass Notifications Stack (anchored at bottom) */}
-                {groupedNotifications.map((group) => {
-                  const isExpanded = Boolean(expandedKeys[group.id]);
-                  return (
-                    <Pressable
-                      key={group.id}
-                      onPress={async () => {
-                        hapticLight();
-                        const opened = await openNotification(group.primary.key);
-                        if (!opened && group.primary.packageName) {
-                          await launchApp(group.primary.packageName);
-                        }
-                        onClose();
-                      }}
-                      onLongPress={() => {
-                        hapticSelection();
-                        setExpandedKeys((prev) => ({
-                          ...prev,
-                          [group.id]: !prev[group.id],
-                        }));
-                      }}
-                    >
-                      <LiquidGlassSurface
-                        variant="dock"
-                        borderRadius={24}
-                        refract
-                        style={styles.notifCard}
-                        contentStyle={styles.notifContent}
+            </View>
+          ) : (
+            <View style={styles.bottomArea}>
+              {/* Compact Bottom-Anchored Real Notifications (max 34% height, scrollable) */}
+              {groupedNotifications.length > 0 && (
+                <ScrollView
+                  style={styles.notifScroll}
+                  contentContainerStyle={styles.notifScrollContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {groupedNotifications.map((group) => {
+                    const isExpanded = Boolean(expandedKeys[group.id]);
+                    const appIconUri = appIcons?.[group.primary.packageName];
+                    return (
+                      <Pressable
+                        key={group.id}
+                        style={styles.appleNotifCard}
+                        onPress={async () => {
+                          hapticLight();
+                          const opened = await openNotification(
+                            group.primary.key
+                          );
+                          if (!opened && group.primary.packageName) {
+                            await launchApp(group.primary.packageName);
+                          }
+                          onClose();
+                        }}
+                        onLongPress={() => {
+                          hapticSelection();
+                          if (group.primary.isClearable) {
+                            dismissNotification(group.primary.key);
+                          } else {
+                            setExpandedKeys((prev) => ({
+                              ...prev,
+                              [group.id]: !prev[group.id],
+                            }));
+                          }
+                        }}
                       >
-                        <View style={styles.notifIconCircle}>
-                          <Ionicons
-                            name="notifications"
-                            size={16}
-                            color={COLORS.textPrimary}
+                        {appIconUri ? (
+                          <Image
+                            source={{ uri: appIconUri }}
+                            style={styles.notifAppIcon}
+                            resizeMode="cover"
                           />
-                        </View>
+                        ) : (
+                          <View style={styles.notifAppIconFallback}>
+                            <Ionicons
+                              name="notifications"
+                              size={16}
+                              color={COLORS.textPrimary}
+                            />
+                          </View>
+                        )}
+
                         <View style={styles.notifTextCol}>
                           <View style={styles.notifHeaderRow}>
                             <Text style={styles.notifTitle} numberOfLines={1}>
                               {group.primary.title || group.primary.appName}
                             </Text>
-                            <View style={styles.notifRightMeta}>
-                              <Text style={styles.notifTime}>
-                                {formatRelativeTime(group.primary.postTime)}
-                              </Text>
-                              {group.primary.isClearable && (
-                                <Pressable
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    hapticLight();
-                                    dismissNotification(group.primary.key);
-                                  }}
-                                  hitSlop={8}
-                                >
-                                  <Ionicons
-                                    name="close"
-                                    size={14}
-                                    color="rgba(255,255,255,0.55)"
-                                  />
-                                </Pressable>
-                              )}
-                            </View>
+                            <Text style={styles.notifTime}>
+                              {formatRelativeTime(group.primary.postTime)}
+                            </Text>
                           </View>
                           {Boolean(group.primary.text) && (
                             <Text
@@ -543,281 +552,236 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                             </Text>
                           )}
                         </View>
-                      </LiquidGlassSurface>
-                    </Pressable>
-                  );
-                })}
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
 
-                {/* Active Liquid Glass Now Playing Card (only when music is playing) */}
-                {hasMedia && media && (
-                  <Pressable
-                    onPress={() => {
-                      if (media.packageName) {
+              {/* Sleek Thin-Rim Apple Glass Now Playing Card */}
+              {hasMedia && media && (
+                <Pressable
+                  style={styles.appleMediaCard}
+                  onPress={() => {
+                    if (media.packageName) {
+                      hapticLight();
+                      onClose();
+                      launchApp(media.packageName);
+                    }
+                  }}
+                >
+                  <View style={styles.mediaHeader}>
+                    <View style={styles.mediaMeta}>
+                      <Text style={styles.mediaTitle} numberOfLines={1}>
+                        {media.title || 'Now Playing'}
+                      </Text>
+                      <Text style={styles.mediaArtist} numberOfLines={1}>
+                        {media.artist || media.album || media.packageName}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
                         hapticLight();
-                        onClose();
-                        launchApp(media.packageName);
-                      }
-                    }}
-                  >
-                    <LiquidGlassSurface
-                      variant="dock"
-                      borderRadius={26}
-                      refract
-                      style={styles.mediaCard}
-                      contentStyle={styles.mediaContent}
+                        SystemControlBridge.openBluetoothSettings();
+                      }}
+                      hitSlop={8}
+                      style={styles.outputIconBtn}
                     >
-                      <View style={styles.mediaHeader}>
-                        {!showAlbumArtBg &&
-                          (media.artworkUri ? (
-                            <Image
-                              source={{ uri: media.artworkUri }}
-                              style={styles.mediaArtwork}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <View style={styles.mediaArtworkFallback}>
-                              <Ionicons
-                                name="musical-notes"
-                                size={20}
-                                color={COLORS.textPrimary}
-                              />
-                            </View>
-                          ))}
-                        <View style={styles.mediaMeta}>
-                          <Text style={styles.mediaTitle} numberOfLines={1}>
-                            {media.title || 'Now Playing'}
-                          </Text>
-                          <Text style={styles.mediaArtist} numberOfLines={1}>
-                            {media.artist || media.album || media.packageName}
-                          </Text>
-                        </View>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            hapticLight();
-                            SystemControlBridge.openBluetoothSettings();
-                          }}
-                          hitSlop={8}
-                          style={styles.outputIconBtn}
-                        >
-                          <Ionicons
-                            name={
-                              sys.state.audioOutputType === 'bluetooth'
-                                ? 'bluetooth'
-                                : sys.state.audioOutputType === 'headphones'
-                                  ? 'headset-outline'
-                                  : 'volume-medium-outline'
-                            }
-                            size={16}
-                            color={
-                              sys.state.audioOutputType === 'bluetooth'
-                                ? COLORS.accentBlue
-                                : COLORS.textSecondary
-                            }
-                          />
-                        </Pressable>
-                      </View>
+                      <Ionicons
+                        name={
+                          sys.state.audioOutputType === 'bluetooth'
+                            ? 'bluetooth'
+                            : sys.state.audioOutputType === 'headphones'
+                              ? 'headset-outline'
+                              : 'volume-medium-outline'
+                        }
+                        size={15}
+                        color={
+                          sys.state.audioOutputType === 'bluetooth'
+                            ? COLORS.accentBlue
+                            : COLORS.textSecondary
+                        }
+                      />
+                    </Pressable>
+                  </View>
 
-                      {media.durationMs > 0 && (
+                  {media.durationMs > 0 && (
+                    <View
+                      style={styles.progressBlock}
+                      onStartShouldSetResponder={() => true}
+                    >
+                      <GestureDetector gesture={scrubGesture}>
                         <View
-                          style={styles.progressBlock}
-                          onStartShouldSetResponder={() => true}
+                          style={styles.scrubTouchArea}
+                          onLayout={(e: LayoutChangeEvent) => {
+                            const w = e.nativeEvent.layout.width;
+                            if (w > 0) setScrubWidth(w);
+                          }}
                         >
-                          <GestureDetector gesture={scrubGesture}>
+                          <View style={styles.progressTrack}>
                             <View
-                              style={styles.scrubTouchArea}
-                              onLayout={(e: LayoutChangeEvent) => {
-                                const w = e.nativeEvent.layout.width;
-                                if (w > 0) setScrubWidth(w);
-                              }}
-                            >
-                              <View style={styles.progressTrack}>
-                                <View
-                                  style={[
-                                    styles.progressFill,
-                                    {
-                                      width: `${Math.round(mediaProgress * 100)}%`,
-                                    },
-                                  ]}
-                                />
-                              </View>
-                            </View>
-                          </GestureDetector>
-                          <View style={styles.timeRow}>
-                            <Text style={styles.timeStamp}>
-                              {formatMs(livePosMs)}
-                            </Text>
-                            <Text style={styles.timeStamp}>
-                              -{formatMs(Math.max(0, media.durationMs - livePosMs))}
-                            </Text>
+                              style={[
+                                styles.progressFill,
+                                {
+                                  width: `${Math.round(mediaProgress * 100)}%`,
+                                },
+                              ]}
+                            />
                           </View>
                         </View>
-                      )}
-
-                      <View style={styles.mediaControls}>
-                        {primaryCustomAction ? (
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              hapticSelection();
-                              triggerCustomAction(primaryCustomAction.action);
-                            }}
-                            hitSlop={10}
-                          >
-                            <Ionicons
-                              name={
-                                resolveCustomActionVisual(primaryCustomAction).icon
-                              }
-                              size={20}
-                              color={
-                                resolveCustomActionVisual(primaryCustomAction)
-                                  .active
-                                  ? COLORS.accentGreen
-                                  : COLORS.textSecondary
-                              }
-                            />
-                          </Pressable>
-                        ) : (
-                          <View style={styles.controlSpacer} />
-                        )}
-
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            hapticLight();
-                            previousTrack();
-                          }}
-                          hitSlop={10}
-                        >
-                          <Ionicons
-                            name="play-back"
-                            size={24}
-                            color={COLORS.textPrimary}
-                          />
-                        </Pressable>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            hapticSelection();
-                            playPause();
-                          }}
-                          hitSlop={10}
-                        >
-                          <Ionicons
-                            name={media.isPlaying ? 'pause' : 'play'}
-                            size={30}
-                            color={COLORS.textPrimary}
-                          />
-                        </Pressable>
-                        <Pressable
-                          onPress={(e) => {
-                            e.stopPropagation();
-                            hapticLight();
-                            nextTrack();
-                          }}
-                          hitSlop={10}
-                        >
-                          <Ionicons
-                            name="play-forward"
-                            size={24}
-                            color={COLORS.textPrimary}
-                          />
-                        </Pressable>
-
-                        {secondaryCustomAction ? (
-                          <Pressable
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              hapticSelection();
-                              triggerCustomAction(secondaryCustomAction.action);
-                            }}
-                            hitSlop={10}
-                          >
-                            <Ionicons
-                              name={
-                                resolveCustomActionVisual(secondaryCustomAction)
-                                  .icon
-                              }
-                              size={19}
-                              color={
-                                resolveCustomActionVisual(secondaryCustomAction)
-                                  .active
-                                  ? COLORS.accentGreen
-                                  : COLORS.textSecondary
-                              }
-                            />
-                          </Pressable>
-                        ) : (
-                          <View style={styles.controlSpacer} />
-                        )}
+                      </GestureDetector>
+                      <View style={styles.timeRow}>
+                        <Text style={styles.timeStamp}>
+                          {formatMs(livePosMs)}
+                        </Text>
+                        <Text style={styles.timeStamp}>
+                          -{formatMs(Math.max(0, media.durationMs - livePosMs))}
+                        </Text>
                       </View>
-                    </LiquidGlassSurface>
-                  </Pressable>
-                )}
-              </ScrollView>
-            )}
+                    </View>
+                  )}
 
-            {/* BOTTOM: Exact Apple Circular Liquid Glass Flashlight & Camera Buttons + Home Indicator */}
-            <View style={styles.bottomRow}>
-              <Pressable
-                onPress={() => {
-                  hapticSelection();
-                  sys.toggleTorch();
-                }}
-              >
-                <LiquidGlassSurface
-                  variant="dock"
-                  borderRadius={RADII.pill}
-                  refract
-                  style={styles.shortcutCircle}
-                  contentStyle={[
-                    styles.shortcutInner,
-                    sys.state.torchEnabled && styles.shortcutActive,
-                  ]}
-                >
-                  <Ionicons
-                    name="flashlight"
-                    size={21}
-                    color={
-                      sys.state.torchEnabled ? '#1C1C1E' : COLORS.textPrimary
-                    }
-                  />
-                </LiquidGlassSurface>
-              </Pressable>
+                  <View style={styles.mediaControls}>
+                    {primaryCustomAction ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          hapticSelection();
+                          triggerCustomAction(primaryCustomAction.action);
+                        }}
+                        hitSlop={10}
+                      >
+                        <Ionicons
+                          name={
+                            resolveCustomActionVisual(primaryCustomAction).icon
+                          }
+                          size={19}
+                          color={
+                            resolveCustomActionVisual(primaryCustomAction).active
+                              ? COLORS.accentGreen
+                              : COLORS.textSecondary
+                          }
+                        />
+                      </Pressable>
+                    ) : (
+                      <View style={styles.controlSpacer} />
+                    )}
 
-              <Pressable
-                onPress={handleDismissAndUnlock}
-                style={styles.homeBarHitbox}
-              >
-                <View style={styles.homeBar} />
-              </Pressable>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        hapticLight();
+                        previousTrack();
+                      }}
+                      hitSlop={10}
+                    >
+                      <Ionicons
+                        name="play-back"
+                        size={23}
+                        color={COLORS.textPrimary}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        hapticSelection();
+                        playPause();
+                      }}
+                      hitSlop={10}
+                    >
+                      <Ionicons
+                        name={media.isPlaying ? 'pause' : 'play'}
+                        size={28}
+                        color={COLORS.textPrimary}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        hapticLight();
+                        nextTrack();
+                      }}
+                      hitSlop={10}
+                    >
+                      <Ionicons
+                        name="play-forward"
+                        size={23}
+                        color={COLORS.textPrimary}
+                      />
+                    </Pressable>
 
-              <Pressable
-                onPress={() => {
-                  hapticLight();
-                  onClose();
-                  sys.openCamera();
-                }}
-              >
-                <LiquidGlassSurface
-                  variant="dock"
-                  borderRadius={RADII.pill}
-                  refract
-                  style={styles.shortcutCircle}
-                  contentStyle={styles.shortcutInner}
-                >
-                  <Ionicons
-                    name="camera"
-                    size={21}
-                    color={COLORS.textPrimary}
-                  />
-                </LiquidGlassSurface>
-              </Pressable>
+                    {secondaryCustomAction ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          hapticSelection();
+                          triggerCustomAction(secondaryCustomAction.action);
+                        }}
+                        hitSlop={10}
+                      >
+                        <Ionicons
+                          name={
+                            resolveCustomActionVisual(secondaryCustomAction).icon
+                          }
+                          size={18}
+                          color={
+                            resolveCustomActionVisual(secondaryCustomAction)
+                              .active
+                              ? COLORS.accentGreen
+                              : COLORS.textSecondary
+                          }
+                        />
+                      </Pressable>
+                    ) : (
+                      <View style={styles.controlSpacer} />
+                    )}
+                  </View>
+                </Pressable>
+              )}
             </View>
-          </Animated.View>
-        </GestureDetector>
-      </Animated.View>
-    </GlassEnvironmentProvider>
+          )}
+
+          {/* BOTTOM: Sleek Apple Dark-Translucent Circular Flashlight & Camera Buttons */}
+          <View style={styles.bottomRow}>
+            <Pressable
+              onPress={() => {
+                hapticSelection();
+                sys.toggleTorch();
+              }}
+              style={[
+                styles.appleCircleBtn,
+                sys.state.torchEnabled && styles.appleCircleBtnActive,
+              ]}
+            >
+              <Ionicons
+                name="flashlight"
+                size={21}
+                color={sys.state.torchEnabled ? '#1C1C1E' : COLORS.textPrimary}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={handleDismissAndUnlock}
+              style={styles.homeBarHitbox}
+            >
+              <View style={styles.homeBar} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                hapticLight();
+                onClose();
+                sys.openCamera();
+              }}
+              style={styles.appleCircleBtn}
+            >
+              <Ionicons name="camera" size={21} color={COLORS.textPrimary} />
+            </Pressable>
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </Animated.View>
   );
 };
 
@@ -837,51 +801,61 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    transform: [{ scale: 1.04 }],
   },
   container: {
     flex: 1,
-    paddingHorizontal: 18,
-    justifyContent: 'space-between',
+    paddingHorizontal: 16,
   },
   clockBlock: {
     alignItems: 'center',
-    paddingTop: 4,
   },
   dateText: {
-    fontSize: 19,
+    fontSize: 18.5,
     fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.94)',
     letterSpacing: -0.2,
-    marginBottom: -4,
+    marginBottom: 2,
   },
-  bottomStack: {
+  openSpacer: {
     flex: 1,
-    marginTop: 12,
   },
-  bottomStackContent: {
-    flexGrow: 1,
-    justifyContent: 'flex-end',
-    gap: 10,
-    paddingBottom: 14,
+  customizerArea: {
+    maxHeight: '52%',
+    marginBottom: 10,
+  },
+  bottomArea: {
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
+    gap: 10,
+    marginBottom: 14,
   },
-  notifCard: {
-    width: '100%',
+  notifScroll: {
+    maxHeight: 235,
   },
-  notifContent: {
+  notifScrollContent: {
+    gap: 9,
+  },
+  appleNotifCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    borderRadius: 22,
+    backgroundColor: 'rgba(20, 24, 34, 0.48)',
+    borderWidth: 0.9,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
   },
-  notifIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+  notifAppIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+  },
+  notifAppIconFallback: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -896,50 +870,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  notifRightMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   notifTitle: {
     flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#FFFFFF',
   },
   notifTime: {
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.68)',
+    color: 'rgba(255, 255, 255, 0.65)',
   },
   notifBody: {
     fontSize: 13,
     lineHeight: 17.5,
     color: 'rgba(255, 255, 255, 0.88)',
   },
-  mediaCard: {
-    width: '100%',
-  },
-  mediaContent: {
-    padding: 14,
-    gap: 10,
+  appleMediaCard: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 24,
+    backgroundColor: 'rgba(20, 24, 34, 0.48)',
+    borderWidth: 0.9,
+    borderColor: 'rgba(255, 255, 255, 0.30)',
+    gap: 8,
   },
   mediaHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  mediaArtwork: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-  },
-  mediaArtworkFallback: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
   },
   mediaMeta: {
     flex: 1,
@@ -947,11 +905,11 @@ const styles = StyleSheet.create({
   mediaTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: COLORS.textPrimary,
+    color: '#FFFFFF',
   },
   mediaArtist: {
     fontSize: 12.5,
-    color: COLORS.textSecondary,
+    color: 'rgba(255, 255, 255, 0.72)',
     marginTop: 1,
   },
   outputIconBtn: {
@@ -966,11 +924,11 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   scrubTouchArea: {
-    height: 20,
+    height: 18,
     justifyContent: 'center',
   },
   progressTrack: {
-    height: 4,
+    height: 3.5,
     borderRadius: 2,
     backgroundColor: 'rgba(255, 255, 255, 0.24)',
     overflow: 'hidden',
@@ -986,7 +944,7 @@ const styles = StyleSheet.create({
   },
   timeStamp: {
     fontSize: 10.5,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: 'rgba(255, 255, 255, 0.68)',
     fontVariant: ['tabular-nums'],
   },
   mediaControls: {
@@ -1003,19 +961,20 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     paddingHorizontal: 22,
-    paddingTop: 6,
   },
-  shortcutCircle: {
+  appleCircleBtn: {
     width: 50,
     height: 50,
-  },
-  shortcutInner: {
-    flex: 1,
+    borderRadius: 25,
+    backgroundColor: 'rgba(18, 22, 32, 0.46)',
+    borderWidth: 0.9,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  shortcutActive: {
+  appleCircleBtnActive: {
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: '#FFFFFF',
   },
   homeBarHitbox: {
     paddingVertical: 10,

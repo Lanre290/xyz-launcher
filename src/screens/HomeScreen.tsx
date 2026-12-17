@@ -421,6 +421,15 @@ export const HomeScreen: React.FC = () => {
     return map;
   }, [resolvedApps]);
 
+  const appIconsMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const app of resolvedApps) {
+      const uri = prefs.customIcons?.[app.packageName] || app.iconUri;
+      if (uri) map[app.packageName] = uri;
+    }
+    return map;
+  }, [resolvedApps, prefs.customIcons]);
+
   const dockApps = useMemo(() => {
     if (visibleApps.length === 0) return [];
     if (dockPackages && dockPackages.length > 0) {
@@ -2068,6 +2077,7 @@ export const HomeScreen: React.FC = () => {
       <LockCoverOverlay
         visible={lockCoverVisible}
         blurTarget={blurTargetRef}
+        appIcons={appIconsMap}
         onClose={() => setLockCoverVisible(false)}
       />
 
