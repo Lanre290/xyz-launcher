@@ -22,7 +22,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../design-system';
+import { useImage } from '@shopify/react-native-skia';
+import {
+  COLORS,
+  GlassEnvironmentProvider,
+  LiquidGlassSurface,
+  RADII,
+} from '../design-system';
+import { useGlassEnvironment } from '../design-system/GlassBlurContext';
 import {
   GlassNotificationItem,
   MediaCustomAction,
@@ -456,6 +463,27 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   const showAlbumArtBg = Boolean(
     clockConfig.albumArtWallpaper && media?.artworkUri
   );
+  const parentGlassEnv = useGlassEnvironment();
+  const albumBgSkImage = useImage(
+    showAlbumArtBg && media?.artworkUri ? media.artworkUri : undefined
+  );
+  const lockGlassEnv = useMemo(
+    () =>
+      showAlbumArtBg && albumBgSkImage
+        ? {
+            ...parentGlassEnv,
+            backdropMode: 'custom-photo',
+            wallpaperImage: albumBgSkImage,
+          }
+        : {
+            ...parentGlassEnv,
+            backdropMode:
+              backdropMode === 'system-wallpaper'
+                ? 'liquid-ocean'
+                : backdropMode,
+          },
+    [showAlbumArtBg, albumBgSkImage, parentGlassEnv, backdropMode]
+  );
 
   if (!mounted) return null;
 
@@ -725,18 +753,25 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                 </GestureDetector>
               )}
 
-              {/* Sleek Thin-Rim Apple Glass Now Playing Card */}
+              {/* Liquid Glass Now Playing Card (exact same LiquidGlassSurface settings & refraction as Dock/Control Centre) */}
               {hasMedia && media && (
-                <Pressable
-                  style={styles.appleMediaCard}
-                  onPress={() => {
-                    if (media.packageName) {
-                      hapticLight();
-                      onClose();
-                      launchApp(media.packageName);
-                    }
-                  }}
-                >
+                <GlassEnvironmentProvider value={lockGlassEnv}>
+                  <LiquidGlassSurface
+                    variant="dock"
+                    borderRadius={RADII.card}
+                    refract
+                    contentStyle={styles.appleMediaCard}
+                  >
+                    <Pressable
+                      style={styles.mediaCardInner}
+                      onPress={() => {
+                        if (media.packageName) {
+                          hapticLight();
+                          onClose();
+                          launchApp(media.packageName);
+                        }
+                      }}
+                    >
                   <View style={styles.mediaHeader}>
                     <View style={styles.mediaMeta}>
                       <Text style={styles.mediaTitle} numberOfLines={1}>
@@ -900,7 +935,9 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                       <View style={styles.controlSpacer} />
                     )}
                   </View>
-                </Pressable>
+                    </Pressable>
+                  </LiquidGlassSurface>
+                </GlassEnvironmentProvider>
               )}
             </View>
           )}
@@ -1072,11 +1109,9 @@ const styles = StyleSheet.create({
   },
   appleMediaCard: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 24,
-    backgroundColor: 'rgba(20, 24, 34, 0.48)',
-    borderWidth: 0.9,
-    borderColor: 'rgba(255, 255, 255, 0.30)',
+    paddingVertical: 13,
+  },
+  mediaCardInner: {
     gap: 8,
   },
   mediaHeader: {
