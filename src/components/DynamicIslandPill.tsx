@@ -309,6 +309,7 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
     const heightVal = useSharedValue(COMPACT_HEIGHT);
     const radiusVal = useSharedValue(20);
     const swipeNudgeX = useSharedValue(0);
+    const swipeNudgeY = useSharedValue(0);
 
     const hasToast = activities[0]?.kind === 'notification-toast';
     const safeIdx = hasToast
@@ -431,16 +432,22 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
     }, [needsLiveTick]);
 
     const stepActivity = useCallback(
-      (dir: 1 | -1) => {
+      (dir: 1 | -1, axis: 'x' | 'y' = 'x') => {
         if (activities.length <= 1) return;
         hapticSelection();
         setSelectedIdx(
           (i) => (i + dir + activities.length) % activities.length
         );
-        swipeNudgeX.value = dir * -10;
-        swipeNudgeX.value = withSpring(0, scaleSpring(ISLAND_SPRING));
+        const springCfg = scaleSpring(ISLAND_SPRING);
+        if (axis === 'y') {
+          swipeNudgeY.value = dir * -14;
+          swipeNudgeY.value = withSpring(0, springCfg);
+        } else {
+          swipeNudgeX.value = dir * -10;
+          swipeNudgeX.value = withSpring(0, springCfg);
+        }
       },
-      [activities.length, swipeNudgeX]
+      [activities.length, swipeNudgeX, swipeNudgeY]
     );
 
     const handleCompactTap = useCallback(() => {
@@ -457,21 +464,37 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
       const springCfg = scaleSpring(ISLAND_SPRING);
       const pan = Gesture.Pan()
         .enabled(!expanded && activities.length > 1)
-        .activeOffsetX([-16, 16])
+        .minDistance(10)
         .onUpdate((e) => {
-          swipeNudgeX.value = Math.max(-22, Math.min(22, e.translationX * 0.4));
+          if (Math.abs(e.translationY) > Math.abs(e.translationX)) {
+            swipeNudgeY.value = Math.max(-18, Math.min(18, e.translationY * 0.4));
+            swipeNudgeX.value = 0;
+          } else {
+            swipeNudgeX.value = Math.max(-22, Math.min(22, e.translationX * 0.4));
+            swipeNudgeY.value = 0;
+          }
         })
         .onEnd((e) => {
-          if (e.translationX < -24) {
-            runOnJS(stepActivity)(1);
-          } else if (e.translationX > 24) {
-            runOnJS(stepActivity)(-1);
+          const vertical = Math.abs(e.translationY) >= Math.abs(e.translationX);
+          if (vertical) {
+            if (e.translationY < -18 || e.velocityY < -350) {
+              runOnJS(stepActivity)(1, 'y');
+            } else if (e.translationY > 18 || e.velocityY > 350) {
+              runOnJS(stepActivity)(-1, 'y');
+            } else {
+              swipeNudgeY.value = withSpring(0, springCfg);
+            }
+          } else if (e.translationX < -22 || e.velocityX < -350) {
+            runOnJS(stepActivity)(1, 'x');
+          } else if (e.translationX > 22 || e.velocityX > 350) {
+            runOnJS(stepActivity)(-1, 'x');
           } else {
             swipeNudgeX.value = withSpring(0, springCfg);
           }
         })
         .onFinalize(() => {
           swipeNudgeX.value = withSpring(0, springCfg);
+          swipeNudgeY.value = withSpring(0, springCfg);
         });
 
       const tap = Gesture.Tap()
@@ -485,15 +508,43 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
       expanded,
       activities.length,
       swipeNudgeX,
+      swipeNudgeY,
       stepActivity,
       handleCompactTap,
     ]);
+
+    // Expanded card vertical swipe (swipe up or down to flip between active Dynamic Island cards)
+    const expandedVerticalGesture = useMemo(() => {
+      const springCfg = scaleSpring(ISLAND_SPRING);
+      return Gesture.Pan()
+        .enabled(expanded && activities.length > 1)
+        .activeOffsetY([-14, 14])
+        .failOffsetX([-18, 18])
+        .onUpdate((e) => {
+          swipeNudgeY.value = Math.max(-24, Math.min(24, e.translationY * 0.36));
+        })
+        .onEnd((e) => {
+          if (e.translationY < -22 || e.velocityY < -350) {
+            runOnJS(stepActivity)(1, 'y');
+          } else if (e.translationY > 22 || e.velocityY > 350) {
+            runOnJS(stepActivity)(-1, 'y');
+          } else {
+            swipeNudgeY.value = withSpring(0, springCfg);
+          }
+        })
+        .onFinalize(() => {
+          swipeNudgeY.value = withSpring(0, springCfg);
+        });
+    }, [expanded, activities.length, swipeNudgeY, stepActivity]);
 
     const containerStyle = useAnimatedStyle(() => ({
       width: widthVal.value,
       height: heightVal.value,
       borderRadius: radiusVal.value,
-      transform: [{ translateX: swipeNudgeX.value }],
+      transform: [
+        { translateX: swipeNudgeX.value },
+        { translateY: swipeNudgeY.value },
+      ],
     }));
 
     if (!active) return null;
@@ -1209,7 +1260,27 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
                   {renderCompactContent()}
                 </GestureDetector>
               ) : (
-                renderExpandedContent()
+                <GestureDetector gesture={expandedVerticalGesture}>
+                  <View style={styles.expandedSwipeHost}>
+                    {renderExpandedContent()}
+                    {activities.length > 1 && (
+                      <View
+                        style={styles.verticalDotsRail}
+                        pointerEvents="none"
+                      >
+                        {activities.map((item, idx) => (
+                          <View
+                            key={item.id}
+                            style={[
+                              styles.verticalDot,
+                              idx === safeIdx && styles.verticalDotActive,
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                </GestureDetector>
               )}
             </Animated.View>
 
@@ -1272,6 +1343,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+  },
+  expandedSwipeHost: {
+    flex: 1,
+    position: 'relative',
+  },
+  verticalDotsRail: {
+    position: 'absolute',
+    right: 6,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  verticalDot: {
+    width: 3.5,
+    height: 3.5,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  verticalDotActive: {
+    height: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
   },
   pill: {
     backgroundColor: '#000000',
