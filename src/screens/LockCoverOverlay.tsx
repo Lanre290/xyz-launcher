@@ -86,44 +86,68 @@ function formatMs(ms: number): string {
 
 function resolveCustomActionVisual(ca: MediaCustomAction): {
   icon: keyof typeof Ionicons.glyphMap;
-  active: boolean;
+  color: string;
 } {
-  const hay = `${ca.action} ${ca.name}`.toLowerCase();
+  const key = `${ca.action} ${ca.name}`.toLowerCase();
+
   if (
-    hay.includes('unlike') ||
-    hay.includes('remove_from') ||
-    hay.includes('saved') ||
-    hay.includes('unheart')
+    key.includes('remove') ||
+    key.includes('unlike') ||
+    key.includes('unfavorite') ||
+    key.includes('unheart') ||
+    key.includes('in_collection')
   ) {
-    return { icon: 'heart', active: true };
+    if (key.includes('thumb')) {
+      return { icon: 'thumbs-up', color: '#30D158' };
+    }
+    return { icon: 'heart', color: '#30D158' };
   }
+
   if (
-    hay.includes('like') ||
-    hay.includes('heart') ||
-    hay.includes('favorite') ||
-    hay.includes('add_to_collection')
+    key.includes('like') ||
+    key.includes('heart') ||
+    key.includes('collection') ||
+    key.includes('favorite') ||
+    key.includes('save') ||
+    key.includes('thumb_up') ||
+    key.includes('thumbs_up') ||
+    key.includes('upvote')
   ) {
-    return { icon: 'heart-outline', active: false };
+    if (key.includes('thumb')) {
+      return { icon: 'thumbs-up-outline', color: COLORS.textPrimary };
+    }
+    return { icon: 'heart-outline', color: COLORS.textPrimary };
   }
-  if (hay.includes('thumbs_up') || hay.includes('upvote')) {
-    return { icon: 'thumbs-up-outline', active: false };
+
+  if (
+    key.includes('dislike') ||
+    key.includes('thumb_down') ||
+    key.includes('thumbs_down')
+  ) {
+    return { icon: 'thumbs-down-outline', color: COLORS.textPrimary };
   }
-  if (hay.includes('thumbs_down') || hay.includes('dislike')) {
-    return { icon: 'thumbs-down-outline', active: false };
-  }
-  if (hay.includes('shuffle')) {
+
+  if (key.includes('shuffle')) {
+    const active = key.includes('off') || key.includes('disable');
     return {
       icon: 'shuffle',
-      active: hay.includes('on') || hay.includes('disable'),
+      color: active ? '#30D158' : COLORS.textPrimary,
     };
   }
-  if (hay.includes('repeat')) {
+
+  if (key.includes('repeat')) {
+    const active =
+      key.includes('off') || key.includes('disable') || key.includes('one');
     return {
       icon: 'repeat',
-      active: hay.includes('on') || hay.includes('one') || hay.includes('all'),
+      color: active ? '#30D158' : COLORS.textPrimary,
     };
   }
-  return { icon: 'sparkles-outline', active: false };
+
+  return {
+    icon: 'ellipsis-horizontal-circle-outline',
+    color: COLORS.textPrimary,
+  };
 }
 
 /**
@@ -281,7 +305,14 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         hay.includes('heart') ||
         hay.includes('favorite') ||
         hay.includes('collection') ||
-        hay.includes('thumbs_up')
+        hay.includes('save') ||
+        hay.includes('remove') ||
+        hay.includes('unlike') ||
+        hay.includes('unfavorite') ||
+        hay.includes('in_collection') ||
+        hay.includes('thumb_up') ||
+        hay.includes('thumbs_up') ||
+        hay.includes('upvote')
       );
     });
     const primary = likeIdx >= 0 ? actions[likeIdx] : actions[0];
@@ -793,9 +824,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                           }
                           size={19}
                           color={
-                            resolveCustomActionVisual(primaryCustomAction).active
-                              ? COLORS.accentGreen
-                              : COLORS.textSecondary
+                            resolveCustomActionVisual(primaryCustomAction).color
                           }
                         />
                       </Pressable>
@@ -862,9 +891,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                           size={18}
                           color={
                             resolveCustomActionVisual(secondaryCustomAction)
-                              .active
-                              ? COLORS.accentGreen
-                              : COLORS.textSecondary
+                              .color
                           }
                         />
                       </Pressable>
