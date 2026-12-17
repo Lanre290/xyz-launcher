@@ -301,6 +301,7 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
 
     // Swipe left/right on compact pill to switch activities; tap to expand
     const compactGesture = useMemo(() => {
+      const springCfg = scaleSpring(ISLAND_SPRING);
       const pan = Gesture.Pan()
         .enabled(!expanded && activities.length > 1)
         .activeOffsetX([-16, 16])
@@ -313,16 +314,18 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
           } else if (e.translationX > 24) {
             runOnJS(stepActivity)(-1);
           } else {
-            swipeNudgeX.value = withSpring(0, scaleSpring(ISLAND_SPRING));
+            swipeNudgeX.value = withSpring(0, springCfg);
           }
         })
         .onFinalize(() => {
-          swipeNudgeX.value = withSpring(0, scaleSpring(ISLAND_SPRING));
+          swipeNudgeX.value = withSpring(0, springCfg);
         });
 
-      const tap = Gesture.Tap().onEnd(() => {
-        runOnJS(handleCompactTap)();
-      });
+      const tap = Gesture.Tap()
+        .enabled(!expanded)
+        .onEnd(() => {
+          runOnJS(handleCompactTap)();
+        });
 
       return Gesture.Exclusive(pan, tap);
     }, [expanded, activities.length, swipeNudgeX, stepActivity, handleCompactTap]);
@@ -392,10 +395,10 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
           style={[styles.outerWrap, { top: topOffset }]}
           pointerEvents="box-none"
         >
-          <GestureDetector gesture={compactGesture}>
-            <Animated.View style={[styles.pill, containerStyle]}>
-              {!expanded && isToastBanner ? (
-                /* INCOMING NOTIFICATION POP-OUT BANNER */
+          <Animated.View style={[styles.pill, containerStyle]}>
+            {!expanded && isToastBanner ? (
+              /* INCOMING NOTIFICATION POP-OUT BANNER */
+              <GestureDetector gesture={compactGesture}>
                 <View style={styles.toastRow}>
                   <View
                     style={[
@@ -418,8 +421,10 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
                     </Text>
                   </View>
                 </View>
-              ) : !expanded ? (
-                /* COMPACT PILL (swipe left/right to switch, tap to expand) */
+              </GestureDetector>
+            ) : !expanded ? (
+              /* COMPACT PILL (swipe left/right to switch, tap to expand) */
+              <GestureDetector gesture={compactGesture}>
                 <View style={styles.compactRow}>
                   <View style={styles.compactLeft}>
                     {active.kind === 'media' && active.artworkUri ? (
@@ -485,8 +490,9 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
                     )}
                   </View>
                 </View>
-              ) : (
-                /* EXPANDED LIVE ACTIVITY CARD + BUILT-IN QUICK TIMER */
+              </GestureDetector>
+            ) : (
+              /* EXPANDED LIVE ACTIVITY CARD + BUILT-IN QUICK TIMER */
                 <View style={styles.expandedWrap}>
                   <View style={styles.expandedHeader}>
                     <Pressable
@@ -767,8 +773,7 @@ export const DynamicIslandPill: React.FC<DynamicIslandPillProps> = React.memo(
                   )}
                 </View>
               )}
-            </Animated.View>
-          </GestureDetector>
+          </Animated.View>
         </View>
       </View>
     );

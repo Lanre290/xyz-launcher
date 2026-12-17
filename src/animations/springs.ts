@@ -28,6 +28,7 @@ export interface PhysicsSpringConfig {
  * Scales a physics spring configuration according to the user's selected Animation Speed.
  */
 export function scaleSpring(base: PhysicsSpringConfig): WithSpringConfig {
+  'worklet';
   switch (currentAnimationSpeed) {
     case 'snappy':
       return {
