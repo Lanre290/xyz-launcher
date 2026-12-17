@@ -8,12 +8,14 @@ import type {
 import type { GlassWidgetsNativeModule } from './GlassWidgets.types';
 import type { GlassGesturesNativeModule } from './GlassGestures.types';
 import type { GlassLockScreenNativeModule } from './GlassLockScreen.types';
+import type { GlassOverlayNativeModule } from './GlassOverlay.types';
 
 export * from './GlassLauncher.types';
 export * from './GlassSystem.types';
 export * from './GlassWidgets.types';
 export * from './GlassGestures.types';
 export * from './GlassLockScreen.types';
+export * from './GlassOverlay.types';
 
 const GlassLauncher =
   requireOptionalNativeModule<GlassLauncherNativeModule>('GlassLauncher');
@@ -36,6 +38,9 @@ export const GlassGestures =
 
 export const GlassLockScreen =
   requireOptionalNativeModule<GlassLockScreenNativeModule>('GlassLockScreen');
+
+export const GlassOverlay =
+  requireOptionalNativeModule<GlassOverlayNativeModule>('GlassOverlay');
 
 export interface GlassAppWidgetViewProps extends ViewProps {
   appWidgetId: number;

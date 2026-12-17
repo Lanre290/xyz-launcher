@@ -106,6 +106,10 @@ import {
 } from '../services/gestureService';
 import { GesturesBridge } from '../native/gesturesBridge';
 import { LockScreenBridge } from '../native/lockScreenBridge';
+import {
+  isOverlayModuleAvailable,
+  OverlayBridge,
+} from '../native/overlayBridge';
 import { loadLockClockConfig } from '../services/lockClockService';
 import { SystemControlBridge } from '../native/systemBridge';
 import {
@@ -229,6 +233,44 @@ export const HomeScreen: React.FC = () => {
       clearTimeout(timer);
     };
   }, [screenWidth, screenHeight]);
+
+  // Keep native system-wide overlay service synced with launcher foreground state
+  useEffect(() => {
+    if (!isOverlayModuleAvailable) return;
+    OverlayBridge.setLauncherForeground(AppState.currentState === 'active').catch(
+      () => {}
+    );
+    const sub = AppState.addEventListener('change', (nextState) => {
+      OverlayBridge.setLauncherForeground(nextState === 'active').catch(
+        () => {}
+      );
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Start / update / stop system-wide Dynamic Island, Charging Ring & Edge Panel service
+  useEffect(() => {
+    if (!isOverlayModuleAvailable) return;
+    if (!prefs.systemOverlayEnabled) {
+      OverlayBridge.stopSystemOverlay().catch(() => {});
+      return;
+    }
+    const pinned = (dockPackages ?? []).slice(0, 4);
+    OverlayBridge.canDrawOverlays()
+      .then((granted) => {
+        if (granted) {
+          OverlayBridge.startSystemOverlay(
+            pinned,
+            gestureConfig.edgePanelSide
+          ).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }, [
+    prefs.systemOverlayEnabled,
+    gestureConfig.edgePanelSide,
+    dockPackages,
+  ]);
 
   const dynamicIslandTopOffset = isTablet
     ? insets.top + 6
@@ -2159,6 +2201,10 @@ export const HomeScreen: React.FC = () => {
         visible={gestureSettingsVisible}
         config={gestureConfig}
         accentColor={activeAccent}
+        systemOverlayEnabled={prefs.systemOverlayEnabled}
+        onToggleSystemOverlay={(enabled) => {
+          handleUpdatePrefs({ systemOverlayEnabled: enabled });
+        }}
         onUpdateConfig={handleUpdateGestureConfig}
         onClose={() => setGestureSettingsVisible(false)}
       />

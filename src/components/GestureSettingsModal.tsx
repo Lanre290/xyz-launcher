@@ -26,12 +26,18 @@ import {
   GesturesBridge,
   isGesturesModuleAvailable,
 } from '../native/gesturesBridge';
+import {
+  isOverlayModuleAvailable,
+  OverlayBridge,
+} from '../native/overlayBridge';
 import { hapticLight, hapticSelection } from '../animations/springs';
 
 export interface GestureSettingsModalProps {
   visible: boolean;
   config: GestureConfig;
   accentColor: string;
+  systemOverlayEnabled?: boolean;
+  onToggleSystemOverlay?: (enabled: boolean) => void;
   onUpdateConfig: (next: GestureConfig) => void;
   onClose: () => void;
 }
@@ -40,16 +46,25 @@ export const GestureSettingsModal: React.FC<GestureSettingsModalProps> = ({
   visible,
   config,
   accentColor,
+  systemOverlayEnabled = false,
+  onToggleSystemOverlay,
   onUpdateConfig,
   onClose,
 }) => {
   const [accEnabled, setAccEnabled] = useState(false);
+  const [overlayPermitted, setOverlayPermitted] = useState(false);
 
   const checkAccessibility = () => {
-    if (!isGesturesModuleAvailable) return;
-    GesturesBridge.isAccessibilityEnabled()
-      .then(setAccEnabled)
-      .catch(() => {});
+    if (isGesturesModuleAvailable) {
+      GesturesBridge.isAccessibilityEnabled()
+        .then(setAccEnabled)
+        .catch(() => {});
+    }
+    if (isOverlayModuleAvailable) {
+      OverlayBridge.canDrawOverlays()
+        .then(setOverlayPermitted)
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -99,6 +114,75 @@ export const GestureSettingsModal: React.FC<GestureSettingsModalProps> = ({
               contentContainerStyle={styles.scrollContent}
               showsVerticalScrollIndicator={false}
             >
+              {/* System-Wide Overlays Banner (Dynamic Island, Charging Ring & Edge Panel over ALL apps) */}
+              {onToggleSystemOverlay && (
+                <View style={styles.statusCard}>
+                  <View style={styles.statusHeader}>
+                    <Ionicons
+                      name={
+                        overlayPermitted && systemOverlayEnabled
+                          ? 'layers'
+                          : 'layers-outline'
+                      }
+                      size={20}
+                      color={
+                        overlayPermitted && systemOverlayEnabled
+                          ? COLORS.accentGreen
+                          : accentColor
+                      }
+                    />
+                    <View style={styles.flexOne}>
+                      <Text style={styles.statusTitle}>
+                        {overlayPermitted && systemOverlayEnabled
+                          ? 'Show Over Other Apps Active'
+                          : 'Show Over Other Apps'}
+                      </Text>
+                      <Text style={styles.statusSub}>
+                        Keep Dynamic Island, Charging Ring & Edge Shortcuts
+                        floating on top of every open app.
+                      </Text>
+                    </View>
+                  </View>
+                  {!overlayPermitted ? (
+                    <Pressable
+                      style={[
+                        styles.enableBtn,
+                        { backgroundColor: accentColor },
+                      ]}
+                      onPress={() => {
+                        hapticLight();
+                        OverlayBridge.openOverlayPermissionSettings();
+                      }}
+                    >
+                      <Text style={styles.enableBtnText}>
+                        Grant “Appear on top” Permission
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      style={[
+                        styles.enableBtn,
+                        {
+                          backgroundColor: systemOverlayEnabled
+                            ? 'rgba(255, 255, 255, 0.14)'
+                            : accentColor,
+                        },
+                      ]}
+                      onPress={() => {
+                        hapticSelection();
+                        onToggleSystemOverlay(!systemOverlayEnabled);
+                      }}
+                    >
+                      <Text style={styles.enableBtnText}>
+                        {systemOverlayEnabled
+                          ? 'Turn Off System Overlays'
+                          : 'Enable System Overlays'}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
               {/* Optional Accessibility Service Banner */}
               <View style={styles.statusCard}>
                 <View style={styles.statusHeader}>

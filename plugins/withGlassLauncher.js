@@ -19,6 +19,9 @@ const REQUIRED_PERMISSIONS = [
   'android.permission.READ_CALENDAR',
   'android.permission.READ_CONTACTS',
   'android.permission.PACKAGE_USAGE_STATS',
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
 ];
 
 const NOTIFICATION_SERVICE_NAME =
@@ -26,6 +29,9 @@ const NOTIFICATION_SERVICE_NAME =
 
 const ACCESSIBILITY_SERVICE_NAME =
   'expo.modules.glasslauncher.GlassAccessibilityService';
+
+const OVERLAY_SERVICE_NAME =
+  'expo.modules.glasslauncher.GlassSystemOverlayService';
 
 /**
  * xyz (Project Glass) Expo Config Plugin
@@ -170,6 +176,29 @@ function withGlassLauncherManifest(config) {
             $: {
               'android:name': 'android.accessibilityservice',
               'android:resource': '@xml/glass_accessibility_config',
+            },
+          },
+        ],
+      });
+    }
+
+    // 6. Register GlassSystemOverlayService for system-wide Dynamic Island, Charging Ring & Edge Panel
+    const hasOverlayService = application.service.some(
+      (s) => s.$?.['android:name'] === OVERLAY_SERVICE_NAME
+    );
+    if (!hasOverlayService) {
+      application.service.push({
+        $: {
+          'android:name': OVERLAY_SERVICE_NAME,
+          'android:exported': 'false',
+          'android:foregroundServiceType': 'specialUse',
+        },
+        property: [
+          {
+            $: {
+              'android:name': 'android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE',
+              'android:value':
+                'System-wide Dynamic Island, charging indicator, and edge shortcuts overlay',
             },
           },
         ],

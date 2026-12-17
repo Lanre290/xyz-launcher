@@ -44,6 +44,7 @@ export interface LauncherPrefs {
   showBadges: boolean;
   showAppLabels: boolean;
   dynamicIslandEnabled: boolean;
+  systemOverlayEnabled: boolean;
   dynamicWallpaperEnabled: boolean;
   accentColor: string; // 'auto' or hex
   hiddenPackages: string[];
@@ -77,6 +78,7 @@ export const DEFAULT_PREFS: LauncherPrefs = {
   showBadges: true,
   showAppLabels: true,
   dynamicIslandEnabled: true,
+  systemOverlayEnabled: false,
   dynamicWallpaperEnabled: false,
   accentColor: 'auto',
   hiddenPackages: [],
