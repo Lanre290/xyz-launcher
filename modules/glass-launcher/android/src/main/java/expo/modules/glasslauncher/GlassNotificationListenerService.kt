@@ -301,7 +301,15 @@ class GlassNotificationListenerService : NotificationListenerService() {
   ): String {
     val cacheKey = "${controller.packageName}_${title.hashCode()}_${artist.hashCode()}"
 
-    // 1. Direct MediaMetadata Bitmaps (Album Art -> Art -> Display Icon)
+    // 1. Prefer high-resolution HTTPS artwork URLs (e.g. Spotify 640px+ / YouTube Music HD)
+    val rawUri = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+      ?: meta?.getString(MediaMetadata.METADATA_KEY_ART_URI)
+      ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+    if (!rawUri.isNullOrBlank() && (rawUri.startsWith("https://") || rawUri.startsWith("http://"))) {
+      return rawUri
+    }
+
+    // 2. Direct MediaMetadata Bitmaps (Album Art -> Art -> Display Icon)
     val metaBitmap = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
       ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
       ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
@@ -310,14 +318,8 @@ class GlassNotificationListenerService : NotificationListenerService() {
       if (cached.isNotEmpty()) return cached
     }
 
-    // 2. MediaMetadata URIs (https:// directly or content:// decoded & atomically cached)
-    val rawUri = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
-      ?: meta?.getString(MediaMetadata.METADATA_KEY_ART_URI)
-      ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+    // 3. Content URI fallback (decoded & atomically cached)
     if (!rawUri.isNullOrBlank()) {
-      if (rawUri.startsWith("http://") || rawUri.startsWith("https://")) {
-        return rawUri
-      }
       try {
         contentResolver.openInputStream(Uri.parse(rawUri))?.use { stream ->
           val decoded = BitmapFactory.decodeStream(stream)
@@ -332,7 +334,7 @@ class GlassNotificationListenerService : NotificationListenerService() {
       }
     }
 
-    // 3. Fallback: active media notification's large icon for this package
+    // 4. Fallback: active media notification's large icon for this package
     try {
       val matchingNotif = activeNotifications?.firstOrNull {
         it.packageName == controller.packageName &&
@@ -342,8 +344,8 @@ class GlassNotificationListenerService : NotificationListenerService() {
       val icon = matchingNotif?.notification?.getLargeIcon()
       val drawable = icon?.loadDrawable(this)
       if (drawable != null) {
-        val w = drawable.intrinsicWidth.coerceIn(64, 512)
-        val h = drawable.intrinsicHeight.coerceIn(64, 512)
+        val w = drawable.intrinsicWidth.coerceIn(64, 1024)
+        val h = drawable.intrinsicHeight.coerceIn(64, 1024)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         drawable.setBounds(0, 0, w, h)
