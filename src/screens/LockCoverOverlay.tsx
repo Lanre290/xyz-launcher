@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,7 +23,16 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useImage } from '@shopify/react-native-skia';
+import {
+  Blur,
+  Canvas,
+  Image as SkiaImage,
+  LinearGradient as SkiaLinearGradient,
+  Mask,
+  Rect,
+  useImage,
+  vec,
+} from '@shopify/react-native-skia';
 import {
   COLORS,
   GlassEnvironmentProvider,
@@ -198,6 +208,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   onClose,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   const [clockConfig, setClockConfig] = useState<LockClockConfig>(
     DEFAULT_LOCK_CLOCK_CONFIG
@@ -493,19 +504,116 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
       pointerEvents={visible ? 'auto' : 'none'}
       renderToHardwareTextureAndroid
     >
-      {/* Full-Screen Sharp Album Cover Wallpaper when music is playing */}
+      {/* Seamless Full-Bleed Uncropped Album Cover Wallpaper + Atmospheric Color Bleed */}
       {showAlbumArtBg && media?.artworkUri ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Image
-            source={{ uri: media.artworkUri }}
-            style={styles.albumBgImage}
-            resizeMode="cover"
-          />
+          {albumBgSkImage ? (
+            (() => {
+              const imgW = Math.max(1, albumBgSkImage.width());
+              const imgH = Math.max(1, albumBgSkImage.height());
+              const imgAspect = imgW / imgH;
+              const maxHeroH = Math.round(screenHeight * 0.68);
+              let heroW = screenWidth;
+              let heroH = Math.round(heroW / imgAspect);
+              if (heroH > maxHeroH) {
+                heroH = maxHeroH;
+                heroW = Math.round(heroH * imgAspect);
+              }
+              const heroX = Math.round((screenWidth - heroW) / 2);
+              const heroY = Math.round((screenHeight - heroH) * 0.43);
+              const needsSideFeather = heroX > 2;
+
+              const verticalFeatherMask = (
+                <Rect x={heroX} y={heroY} width={heroW} height={heroH}>
+                  <SkiaLinearGradient
+                    start={vec(heroX, heroY)}
+                    end={vec(heroX, heroY + heroH)}
+                    positions={[0, 0.16, 0.84, 1]}
+                    colors={[
+                      'rgba(255, 255, 255, 0)',
+                      'rgba(255, 255, 255, 1)',
+                      'rgba(255, 255, 255, 1)',
+                      'rgba(255, 255, 255, 0)',
+                    ]}
+                  />
+                </Rect>
+              );
+
+              const horizontalFeatherMask = (
+                <Rect x={heroX} y={heroY} width={heroW} height={heroH}>
+                  <SkiaLinearGradient
+                    start={vec(heroX, heroY)}
+                    end={vec(heroX + heroW, heroY)}
+                    positions={[0, 0.14, 0.86, 1]}
+                    colors={[
+                      'rgba(255, 255, 255, 0)',
+                      'rgba(255, 255, 255, 1)',
+                      'rgba(255, 255, 255, 1)',
+                      'rgba(255, 255, 255, 0)',
+                    ]}
+                  />
+                </Rect>
+              );
+
+              const sharpHeroImage = (
+                <SkiaImage
+                  image={albumBgSkImage}
+                  x={heroX}
+                  y={heroY}
+                  width={heroW}
+                  height={heroH}
+                  fit="cover"
+                />
+              );
+
+              return (
+                <Canvas style={StyleSheet.absoluteFill}>
+                  {/* 1. Full-screen lush blurred atmospheric color bleed of the cover art */}
+                  <SkiaImage
+                    image={albumBgSkImage}
+                    x={0}
+                    y={0}
+                    width={screenWidth}
+                    height={screenHeight}
+                    fit="cover"
+                  >
+                    <Blur blur={44} mode="clamp" />
+                  </SkiaImage>
+
+                  {/* 2. 100% uncropped razor-sharp cover art seamlessly alpha-feathered into the bleed */}
+                  <Mask mode="alpha" mask={verticalFeatherMask}>
+                    {needsSideFeather ? (
+                      <Mask mode="alpha" mask={horizontalFeatherMask}>
+                        {sharpHeroImage}
+                      </Mask>
+                    ) : (
+                      sharpHeroImage
+                    )}
+                  </Mask>
+                </Canvas>
+              );
+            })()
+          ) : (
+            /* First-frame instant fallback while Skia decodes the bitmap */
+            <>
+              <Image
+                source={{ uri: media.artworkUri }}
+                style={styles.albumBgImage}
+                resizeMode="cover"
+                blurRadius={36}
+              />
+              <Image
+                source={{ uri: media.artworkUri }}
+                style={styles.albumBgImage}
+                resizeMode="contain"
+              />
+            </>
+          )}
           <LinearGradient
             colors={[
-              'rgba(0, 0, 0, 0.22)',
+              'rgba(0, 0, 0, 0.20)',
               'rgba(0, 0, 0, 0.02)',
-              'rgba(0, 0, 0, 0.44)',
+              'rgba(0, 0, 0, 0.40)',
             ]}
             locations={[0, 0.45, 1]}
             style={StyleSheet.absoluteFill}
