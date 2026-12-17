@@ -166,6 +166,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
     DEFAULT_LOCK_CLOCK_CONFIG
   );
   const [customizerVisible, setCustomizerVisible] = useState(false);
+  const [notifStackExpanded, setNotifStackExpanded] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const now = useLiveClock(mounted);
 
@@ -291,6 +292,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   useEffect(() => {
     if (visible) {
       setMounted(true);
+      setNotifStackExpanded(false);
       dragY.value = 0;
       progress.value = 0;
       progress.value = withSpring(1, {
@@ -315,17 +317,18 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
     }
   }, [visible, mounted, progress, dragY]);
 
+  // Unlock gesture: ONLY triggers when swiping up from the bottom edge / home bar
   const dismissGesture = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetY(-28)
+        .activeOffsetY(-18)
         .onUpdate((e) => {
           if (e.translationY < 0) {
             dragY.value = e.translationY;
           }
         })
         .onEnd((e) => {
-          if (e.translationY < -76 || e.velocityY < -650) {
+          if (e.translationY < -64 || e.velocityY < -550) {
             runOnJS(hapticLight)();
             runOnJS(handleDismissAndUnlock)();
           } else {
@@ -333,6 +336,24 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
           }
         }),
     [dragY]
+  );
+
+  // Swipe up from the first notification card -> reveal the full notification stack;
+  // Swipe down -> tuck back down to just the 1 latest notification
+  const notifRevealGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY([-22, 22])
+        .onEnd((e) => {
+          if (e.translationY < -28 && !notifStackExpanded) {
+            runOnJS(hapticSelection)();
+            runOnJS(setNotifStackExpanded)(true);
+          } else if (e.translationY > 36 && notifStackExpanded) {
+            runOnJS(hapticLight)();
+            runOnJS(setNotifStackExpanded)(false);
+          }
+        }),
+    [notifStackExpanded]
   );
 
   const backdropAnimStyle = useAnimatedStyle(() => {
@@ -438,35 +459,48 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         />
       )}
 
-      <GestureDetector gesture={dismissGesture}>
-        <Animated.View
-          style={[
-            styles.container,
-            animStyle,
-            {
-              paddingTop: insets.top + 18,
-              paddingBottom: Math.max(insets.bottom, 16),
-            },
-          ]}
+      <Animated.View
+        style={[
+          styles.container,
+          animStyle,
+          {
+            paddingTop: insets.top + 18,
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
+        {/* TOP: Clean Apple Date + Ultra-Tall Stretched Liquid Glass Clock (Long-press to customize) */}
+        <Pressable
+          onPress={() => {
+            if (notifStackExpanded) {
+              hapticLight();
+              setNotifStackExpanded(false);
+            }
+          }}
+          onLongPress={() => {
+            hapticSelection();
+            setCustomizerVisible((v) => !v);
+          }}
+          delayLongPress={260}
+          style={styles.clockBlock}
         >
-          {/* TOP: Clean Apple Date + Ultra-Tall Stretched Liquid Glass Clock (Long-press to customize) */}
-          <Pressable
-            onLongPress={() => {
-              hapticSelection();
-              setCustomizerVisible((v) => !v);
-            }}
-            delayLongPress={260}
-            style={styles.clockBlock}
-          >
-            <Text style={styles.dateText}>{dateLabel}</Text>
-            <LiquidGlassClockText
-              timeString={`${displayHour}:${minutes}`}
-              config={clockConfig}
-            />
-          </Pressable>
+          <Text style={styles.dateText}>{dateLabel}</Text>
+          <LiquidGlassClockText
+            timeString={`${displayHour}:${minutes}`}
+            config={clockConfig}
+          />
+        </Pressable>
 
-          {/* OPEN MIDDLE SPACE — lets the full-screen album cover / wallpaper breathe cleanly! */}
-          <View style={styles.openSpacer} pointerEvents="none" />
+        {/* OPEN MIDDLE SPACE — tap to collapse expanded notifications back to 1 card */}
+        <Pressable
+          style={styles.openSpacer}
+          onPress={() => {
+            if (notifStackExpanded) {
+              hapticLight();
+              setNotifStackExpanded(false);
+            }
+          }}
+        />
 
           {/* BOTTOM STACK: Either Font & Color Customizer OR Compact Bottom-Third Notifications + Now Playing */}
           {customizerVisible ? (
@@ -482,80 +516,170 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             </View>
           ) : (
             <View style={styles.bottomArea}>
-              {/* Compact Bottom-Anchored Real Notifications (max 34% height, scrollable) */}
+              {/* Stacked Notifications: ONLY 1 card visible by default; swipe up from it to reveal the rest */}
               {groupedNotifications.length > 0 && (
-                <ScrollView
-                  style={styles.notifScroll}
-                  contentContainerStyle={styles.notifScrollContent}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {groupedNotifications.map((group) => {
-                    const isExpanded = Boolean(expandedKeys[group.id]);
-                    const appIconUri = appIcons?.[group.primary.packageName];
-                    return (
-                      <Pressable
-                        key={group.id}
-                        style={styles.appleNotifCard}
-                        onPress={async () => {
-                          hapticLight();
-                          const opened = await openNotification(
-                            group.primary.key
-                          );
-                          if (!opened && group.primary.packageName) {
-                            await launchApp(group.primary.packageName);
-                          }
-                          onClose();
-                        }}
-                        onLongPress={() => {
-                          hapticSelection();
-                          if (group.primary.isClearable) {
-                            dismissNotification(group.primary.key);
-                          } else {
-                            setExpandedKeys((prev) => ({
-                              ...prev,
-                              [group.id]: !prev[group.id],
-                            }));
-                          }
-                        }}
+                <GestureDetector gesture={notifRevealGesture}>
+                  <View style={styles.notifStackWrap}>
+                    {notifStackExpanded ? (
+                      <ScrollView
+                        style={styles.notifScrollExpanded}
+                        contentContainerStyle={styles.notifScrollContent}
+                        showsVerticalScrollIndicator={false}
                       >
-                        {appIconUri ? (
-                          <Image
-                            source={{ uri: appIconUri }}
-                            style={styles.notifAppIcon}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={styles.notifAppIconFallback}>
-                            <Ionicons
-                              name="notifications"
-                              size={16}
-                              color={COLORS.textPrimary}
-                            />
-                          </View>
-                        )}
-
-                        <View style={styles.notifTextCol}>
-                          <View style={styles.notifHeaderRow}>
-                            <Text style={styles.notifTitle} numberOfLines={1}>
-                              {group.primary.title || group.primary.appName}
-                            </Text>
-                            <Text style={styles.notifTime}>
-                              {formatRelativeTime(group.primary.postTime)}
-                            </Text>
-                          </View>
-                          {Boolean(group.primary.text) && (
-                            <Text
-                              style={styles.notifBody}
-                              numberOfLines={isExpanded ? undefined : 3}
+                        {groupedNotifications.map((group) => {
+                          const isExpanded = Boolean(expandedKeys[group.id]);
+                          const appIconUri =
+                            appIcons?.[group.primary.packageName];
+                          return (
+                            <Pressable
+                              key={group.id}
+                              style={styles.appleNotifCard}
+                              onPress={async () => {
+                                hapticLight();
+                                const opened = await openNotification(
+                                  group.primary.key
+                                );
+                                if (!opened && group.primary.packageName) {
+                                  await launchApp(group.primary.packageName);
+                                }
+                                onClose();
+                              }}
+                              onLongPress={() => {
+                                hapticSelection();
+                                if (group.primary.isClearable) {
+                                  dismissNotification(group.primary.key);
+                                } else {
+                                  setExpandedKeys((prev) => ({
+                                    ...prev,
+                                    [group.id]: !prev[group.id],
+                                  }));
+                                }
+                              }}
                             >
-                              {group.primary.text}
-                            </Text>
-                          )}
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
+                              {appIconUri ? (
+                                <Image
+                                  source={{ uri: appIconUri }}
+                                  style={styles.notifAppIcon}
+                                  resizeMode="cover"
+                                />
+                              ) : (
+                                <View style={styles.notifAppIconFallback}>
+                                  <Ionicons
+                                    name="notifications"
+                                    size={16}
+                                    color={COLORS.textPrimary}
+                                  />
+                                </View>
+                              )}
+
+                              <View style={styles.notifTextCol}>
+                                <View style={styles.notifHeaderRow}>
+                                  <Text
+                                    style={styles.notifTitle}
+                                    numberOfLines={1}
+                                  >
+                                    {group.primary.title ||
+                                      group.primary.appName}
+                                  </Text>
+                                  <Text style={styles.notifTime}>
+                                    {formatRelativeTime(group.primary.postTime)}
+                                  </Text>
+                                </View>
+                                {Boolean(group.primary.text) && (
+                                  <Text
+                                    style={styles.notifBody}
+                                    numberOfLines={isExpanded ? undefined : 3}
+                                  >
+                                    {group.primary.text}
+                                  </Text>
+                                )}
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                    ) : (
+                      (() => {
+                        const topGroup = groupedNotifications[0];
+                        const extraCount = groupedNotifications.length - 1;
+                        const appIconUri =
+                          appIcons?.[topGroup.primary.packageName];
+                        return (
+                          <View style={styles.collapsedStackBox}>
+                            {extraCount > 0 && (
+                              <View
+                                style={styles.stackedPeekCard}
+                                pointerEvents="none"
+                              />
+                            )}
+                            <Pressable
+                              style={styles.appleNotifCard}
+                              onPress={async () => {
+                                hapticLight();
+                                const opened = await openNotification(
+                                  topGroup.primary.key
+                                );
+                                if (!opened && topGroup.primary.packageName) {
+                                  await launchApp(topGroup.primary.packageName);
+                                }
+                                onClose();
+                              }}
+                              onLongPress={() => {
+                                hapticSelection();
+                                if (topGroup.primary.isClearable) {
+                                  dismissNotification(topGroup.primary.key);
+                                }
+                              }}
+                            >
+                              {appIconUri ? (
+                                <Image
+                                  source={{ uri: appIconUri }}
+                                  style={styles.notifAppIcon}
+                                  resizeMode="cover"
+                                />
+                              ) : (
+                                <View style={styles.notifAppIconFallback}>
+                                  <Ionicons
+                                    name="notifications"
+                                    size={16}
+                                    color={COLORS.textPrimary}
+                                  />
+                                </View>
+                              )}
+
+                              <View style={styles.notifTextCol}>
+                                <View style={styles.notifHeaderRow}>
+                                  <Text
+                                    style={styles.notifTitle}
+                                    numberOfLines={1}
+                                  >
+                                    {topGroup.primary.title ||
+                                      topGroup.primary.appName}
+                                  </Text>
+                                  <Text style={styles.notifTime}>
+                                    {extraCount > 0
+                                      ? `+${extraCount} · ${formatRelativeTime(topGroup.primary.postTime)}`
+                                      : formatRelativeTime(
+                                          topGroup.primary.postTime
+                                        )}
+                                  </Text>
+                                </View>
+                                {Boolean(topGroup.primary.text) && (
+                                  <Text
+                                    style={styles.notifBody}
+                                    numberOfLines={2}
+                                  >
+                                    {topGroup.primary.text}
+                                  </Text>
+                                )}
+                              </View>
+                            </Pressable>
+                          </View>
+                        );
+                      })()
+                    )}
+                  </View>
+                </GestureDetector>
               )}
 
               {/* Sleek Thin-Rim Apple Glass Now Playing Card */}
@@ -742,45 +866,46 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             </View>
           )}
 
-          {/* BOTTOM: Sleek Apple Dark-Translucent Circular Flashlight & Camera Buttons */}
-          <View style={styles.bottomRow}>
-            <Pressable
-              onPress={() => {
-                hapticSelection();
-                sys.toggleTorch();
-              }}
-              style={[
-                styles.appleCircleBtn,
-                sys.state.torchEnabled && styles.appleCircleBtnActive,
-              ]}
-            >
-              <Ionicons
-                name="flashlight"
-                size={21}
-                color={sys.state.torchEnabled ? '#1C1C1E' : COLORS.textPrimary}
-              />
-            </Pressable>
+          {/* BOTTOM EDGE UNLOCK ZONE: Swiping up from the exact bottom unlocks / hands off to lock screen */}
+          <GestureDetector gesture={dismissGesture}>
+            <View style={styles.bottomRow}>
+              <Pressable
+                onPress={() => {
+                  hapticSelection();
+                  sys.toggleTorch();
+                }}
+                style={[
+                  styles.appleCircleBtn,
+                  sys.state.torchEnabled && styles.appleCircleBtnActive,
+                ]}
+              >
+                <Ionicons
+                  name="flashlight"
+                  size={21}
+                  color={sys.state.torchEnabled ? '#1C1C1E' : COLORS.textPrimary}
+                />
+              </Pressable>
 
-            <Pressable
-              onPress={handleDismissAndUnlock}
-              style={styles.homeBarHitbox}
-            >
-              <View style={styles.homeBar} />
-            </Pressable>
+              <Pressable
+                onPress={handleDismissAndUnlock}
+                style={styles.homeBarHitbox}
+              >
+                <View style={styles.homeBar} />
+              </Pressable>
 
-            <Pressable
-              onPress={() => {
-                hapticLight();
-                onClose();
-                sys.openCamera();
-              }}
-              style={styles.appleCircleBtn}
-            >
-              <Ionicons name="camera" size={21} color={COLORS.textPrimary} />
-            </Pressable>
-          </View>
+              <Pressable
+                onPress={() => {
+                  hapticLight();
+                  onClose();
+                  sys.openCamera();
+                }}
+                style={styles.appleCircleBtn}
+              >
+                <Ionicons name="camera" size={21} color={COLORS.textPrimary} />
+              </Pressable>
+            </View>
+          </GestureDetector>
         </Animated.View>
-      </GestureDetector>
     </Animated.View>
   );
 };
@@ -830,8 +955,26 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
-  notifScroll: {
-    maxHeight: 235,
+  notifStackWrap: {
+    width: '100%',
+  },
+  collapsedStackBox: {
+    position: 'relative',
+    paddingBottom: 6,
+  },
+  stackedPeekCard: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 0,
+    height: 28,
+    borderRadius: 18,
+    backgroundColor: 'rgba(20, 24, 34, 0.34)',
+    borderWidth: 0.8,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  notifScrollExpanded: {
+    maxHeight: 280,
   },
   notifScrollContent: {
     gap: 9,
