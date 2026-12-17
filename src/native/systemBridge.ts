@@ -1,17 +1,21 @@
 import { Platform } from 'react-native';
 import {
   ActiveMediaSession,
+  AudioOutputType,
   BatteryChangedEvent,
   ChargingType,
   GlassNotificationItem,
   GlassNotifications,
   GlassSystemControl,
   MediaCustomAction,
+  RingerMode,
   SystemControlState,
 } from '../../modules/glass-launcher/src';
 
 export type {
   SystemControlState,
+  AudioOutputType,
+  RingerMode,
   BatteryChangedEvent,
   ChargingType,
   GlassNotificationItem,

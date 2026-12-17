@@ -2,23 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
   ActiveMediaSession,
+  AudioOutputType,
   ChargingType,
   GlassNotificationItem,
   isNotificationsModuleAvailable,
   isSystemControlAvailable,
   NotificationsBridge,
+  RingerMode,
   SystemControlBridge,
 } from '../native/systemBridge';
+import {
+  isWidgetsModuleAvailable,
+  WidgetsBridge,
+} from '../native/widgetsBridge';
 import { hapticMedium } from '../animations/springs';
 
 export type IslandActivityKind =
   | 'notification-toast'
   | 'call'
-  | 'charging'
-  | 'low-battery'
+  | 'screen-recording'
+  | 'navigation'
   | 'quick-timer'
   | 'timer'
   | 'media'
+  | 'bluetooth'
+  | 'dnd'
+  | 'silent'
+  | 'charging'
+  | 'low-battery'
   | 'ongoing';
 
 export interface IslandActivity {
@@ -38,6 +49,8 @@ export interface IslandActivity {
   whenTime?: number;
   usesChronometer?: boolean;
   countdownEndMs?: number;
+  pausedRemainingMs?: number;
+  deviceName?: string;
 }
 
 export function useDynamicIsland(enabled: boolean) {
@@ -47,19 +60,29 @@ export function useDynamicIsland(enabled: boolean) {
   const [chargingFlash, setChargingFlash] = useState<boolean>(false);
   const [chargingToastNonce, setChargingToastNonce] = useState<number>(0);
 
+  const [dndEnabled, setDndEnabled] = useState<boolean>(false);
+  const [ringerMode, setRingerMode] = useState<RingerMode>('normal');
+  const [audioOutputType, setAudioOutputType] =
+    useState<AudioOutputType>('speaker');
+  const [audioOutputName, setAudioOutputName] = useState<string>('');
+  const [btDeviceBattery, setBtDeviceBattery] = useState<number>(-1);
+
   const [media, setMedia] = useState<ActiveMediaSession | null>(null);
   const [notifications, setNotifications] = useState<GlassNotificationItem[]>([]);
 
   // Incoming Notification Pop-Out toast (2.6s transient preview banner)
-  const [incomingToast, setIncomingToast] = useState<GlassNotificationItem | null>(
-    null
-  );
+  const [incomingToast, setIncomingToast] =
+    useState<GlassNotificationItem | null>(null);
   const seenNotifKeysRef = useRef<Set<string> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Built-in Quick Timer (no need to open Clock app)
+  // Built-in Quick Timer with Pause / Resume support
   const [quickTimerEndMs, setQuickTimerEndMs] = useState<number | null>(null);
-  const [quickTimerDoneFlash, setQuickTimerDoneFlash] = useState<boolean>(false);
+  const [quickTimerPausedMs, setQuickTimerPausedMs] = useState<number | null>(
+    null
+  );
+  const [quickTimerDoneFlash, setQuickTimerDoneFlash] =
+    useState<boolean>(false);
   const timerDoneFlashRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prevChargingRef = useRef<boolean | null>(null);
@@ -111,7 +134,7 @@ export function useDynamicIsland(enabled: boolean) {
 
   // Watch built-in Quick Timer completion
   useEffect(() => {
-    if (!quickTimerEndMs) return;
+    if (!quickTimerEndMs || quickTimerPausedMs !== null) return;
     const remaining = quickTimerEndMs - Date.now();
     if (remaining <= 0) {
       setQuickTimerEndMs(null);
@@ -119,6 +142,7 @@ export function useDynamicIsland(enabled: boolean) {
     }
     const timeout = setTimeout(() => {
       setQuickTimerEndMs(null);
+      setQuickTimerPausedMs(null);
       setQuickTimerDoneFlash(true);
       hapticMedium();
       if (timerDoneFlashRef.current) clearTimeout(timerDoneFlashRef.current);
@@ -127,22 +151,38 @@ export function useDynamicIsland(enabled: boolean) {
       }, 4000);
     }, remaining);
     return () => clearTimeout(timeout);
-  }, [quickTimerEndMs]);
+  }, [quickTimerEndMs, quickTimerPausedMs]);
 
   const startQuickTimer = useCallback((minutes: number) => {
     const mins = Math.max(0.5, minutes);
     setQuickTimerDoneFlash(false);
+    setQuickTimerPausedMs(null);
     setQuickTimerEndMs(Date.now() + Math.round(mins * 60_000));
   }, []);
 
+  const togglePauseQuickTimer = useCallback(() => {
+    if (quickTimerPausedMs !== null) {
+      setQuickTimerEndMs(Date.now() + Math.max(1000, quickTimerPausedMs));
+      setQuickTimerPausedMs(null);
+    } else if (quickTimerEndMs && quickTimerEndMs > Date.now()) {
+      setQuickTimerPausedMs(Math.max(1000, quickTimerEndMs - Date.now()));
+      setQuickTimerEndMs(null);
+    }
+  }, [quickTimerEndMs, quickTimerPausedMs]);
+
   const addQuickTimerMinute = useCallback(() => {
+    if (quickTimerPausedMs !== null) {
+      setQuickTimerPausedMs((p) => (p ?? 0) + 60_000);
+      return;
+    }
     setQuickTimerEndMs((prev) =>
       prev && prev > Date.now() ? prev + 60_000 : Date.now() + 60_000
     );
-  }, []);
+  }, [quickTimerPausedMs]);
 
   const cancelQuickTimer = useCallback(() => {
     setQuickTimerEndMs(null);
+    setQuickTimerPausedMs(null);
     setQuickTimerDoneFlash(false);
   }, []);
 
@@ -155,8 +195,28 @@ export function useDynamicIsland(enabled: boolean) {
         if (state) {
           setBatteryPercent(state.batteryPercent);
           setIsCharging(state.isCharging);
-          setChargingType(state.chargingType ?? (state.isCharging ? 'ac' : 'none'));
+          setChargingType(
+            state.chargingType ?? (state.isCharging ? 'ac' : 'none')
+          );
+          setDndEnabled(Boolean(state.dndEnabled));
+          setRingerMode(state.ringerMode ?? 'normal');
+          setAudioOutputType(state.audioOutputType ?? 'speaker');
+          setAudioOutputName(state.audioOutputName ?? '');
           prevChargingRef.current = state.isCharging;
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    if (isWidgetsModuleAvailable) {
+      try {
+        const btList = await WidgetsBridge.getBluetoothDeviceBatteries();
+        const connected = btList.find((d) => d.connected) ?? btList[0];
+        if (connected && connected.batteryPercent >= 0) {
+          setBtDeviceBattery(connected.batteryPercent);
+        } else {
+          setBtDeviceBattery(-1);
         }
       } catch {
         // Non-fatal
@@ -251,7 +311,8 @@ export function useDynamicIsland(enabled: boolean) {
         title: incomingToast.title
           ? `${incomingToast.appName} · ${incomingToast.title}`
           : incomingToast.appName,
-        subtitle: incomingToast.text || incomingToast.subText || 'New notification',
+        subtitle:
+          incomingToast.text || incomingToast.subText || 'New notification',
         accentColor: '#60A5FA',
         notificationKey: incomingToast.key,
         packageName: incomingToast.packageName,
@@ -273,8 +334,8 @@ export function useDynamicIsland(enabled: boolean) {
         id: `call:${callNotif.key}`,
         kind: 'call',
         title: callNotif.title || 'Active Call',
-        subtitle: callNotif.text || callNotif.appName,
-        accentColor: '#34D399',
+        subtitle: callNotif.text || 'mobile',
+        accentColor: '#30D158',
         notificationKey: callNotif.key,
         packageName: callNotif.packageName,
         whenTime: callNotif.whenTime,
@@ -282,27 +343,57 @@ export function useDynamicIsland(enabled: boolean) {
       });
     }
 
-    // 2. Built-in Quick Timer (or Timer Done flash)
-    if (quickTimerEndMs && quickTimerEndMs > Date.now()) {
+    // 2. Screen Recording / Voice Recording
+    const recordingNotif = notifications.find((n) => {
+      if (!n.isOngoing) return false;
+      if (callNotif && n.key === callNotif.key) return false;
+      const hay = `${n.title} ${n.text} ${n.appName} ${n.packageName}`.toLowerCase();
+      return (
+        hay.includes('screen record') ||
+        hay.includes('recording screen') ||
+        hay.includes('voice record') ||
+        hay.includes('recorder')
+      );
+    });
+    if (recordingNotif) {
+      list.push({
+        id: `rec:${recordingNotif.key}`,
+        kind: 'screen-recording',
+        title: recordingNotif.title || 'Screen Recording',
+        subtitle: recordingNotif.text || 'Recording',
+        accentColor: '#FF453A',
+        notificationKey: recordingNotif.key,
+        packageName: recordingNotif.packageName,
+        whenTime: recordingNotif.whenTime || recordingNotif.postTime,
+        usesChronometer: true,
+      });
+    }
+
+    // 3. Built-in Quick Timer (running, paused, or done flash)
+    if (
+      (quickTimerEndMs && quickTimerEndMs > Date.now()) ||
+      quickTimerPausedMs !== null
+    ) {
       list.push({
         id: 'quick-timer',
         kind: 'quick-timer',
-        title: 'Quick Timer',
-        subtitle: 'Tap to add +1m or stop',
-        accentColor: '#FB923C',
-        countdownEndMs: quickTimerEndMs,
+        title: 'Timer',
+        subtitle: quickTimerPausedMs !== null ? 'Paused' : 'Running',
+        accentColor: '#FF9F0A',
+        countdownEndMs: quickTimerEndMs ?? undefined,
+        pausedRemainingMs: quickTimerPausedMs ?? undefined,
       });
     } else if (quickTimerDoneFlash) {
       list.push({
         id: 'quick-timer-done',
         kind: 'quick-timer',
-        title: 'Timer Complete',
-        subtitle: 'Countdown finished',
-        accentColor: '#4ADE80',
+        title: 'Timer',
+        subtitle: 'Done',
+        accentColor: '#30D158',
       });
     }
 
-    // 3. Charging Spotlight (just plugged in)
+    // 4. Charging Spotlight (just plugged in)
     if (chargingFlash && isCharging) {
       const label =
         chargingType === 'wireless'
@@ -315,14 +406,16 @@ export function useDynamicIsland(enabled: boolean) {
         kind: 'charging',
         title: label,
         subtitle: batteryPercent >= 0 ? `${batteryPercent}%` : 'Connected',
-        accentColor: '#4ADE80',
+        accentColor: '#30D158',
         batteryPercent,
         chargingType,
       });
     }
 
-    // 4. System Active Timer / Stopwatch notification
+    // 5. System Active Timer / Stopwatch notification
     const timerNotif = notifications.find((n) => {
+      if (callNotif && n.key === callNotif.key) return false;
+      if (recordingNotif && n.key === recordingNotif.key) return false;
       const hay = `${n.packageName} ${n.title} ${n.text}`.toLowerCase();
       return (
         n.isOngoing &&
@@ -338,7 +431,7 @@ export function useDynamicIsland(enabled: boolean) {
         kind: 'timer',
         title: timerNotif.title || 'Timer',
         subtitle: timerNotif.text || timerNotif.appName,
-        accentColor: '#FB923C',
+        accentColor: '#FF9F0A',
         notificationKey: timerNotif.key,
         packageName: timerNotif.packageName,
         whenTime: timerNotif.whenTime,
@@ -346,14 +439,14 @@ export function useDynamicIsland(enabled: boolean) {
       });
     }
 
-    // 5. Now Playing Media
+    // 6. Now Playing Media
     if (media && (media.title || media.artist)) {
       list.push({
         id: `media:${media.packageName}`,
         kind: 'media',
         title: media.title || 'Now Playing',
         subtitle: media.artist || media.album || 'Media',
-        accentColor: '#38BDF8',
+        accentColor: '#FF6B9D',
         packageName: media.packageName,
         artworkUri: media.artworkUri,
         isPlaying: media.isPlaying,
@@ -362,18 +455,78 @@ export function useDynamicIsland(enabled: boolean) {
       });
     }
 
-    // 6. Ongoing System Activities (Hotspot, Navigation, Screen/Voice Recording)
+    // 7. Turn-by-Turn Navigation (Google Maps / Waze)
+    const navNotif = notifications.find((n) => {
+      if (!n.isOngoing) return false;
+      if (callNotif && n.key === callNotif.key) return false;
+      if (recordingNotif && n.key === recordingNotif.key) return false;
+      if (timerNotif && n.key === timerNotif.key) return false;
+      const hay = `${n.packageName} ${n.title} ${n.text}`.toLowerCase();
+      return (
+        n.category === 'navigation' ||
+        hay.includes('maps') ||
+        hay.includes('waze') ||
+        hay.includes('navigation')
+      );
+    });
+    if (navNotif) {
+      list.push({
+        id: `nav:${navNotif.key}`,
+        kind: 'navigation',
+        title: navNotif.title || 'Navigation',
+        subtitle: navNotif.text || navNotif.appName,
+        accentColor: '#38BDF8',
+        notificationKey: navNotif.key,
+        packageName: navNotif.packageName,
+      });
+    }
+
+    // 8. Connected Bluetooth Audio Accessory (Earbuds / Headphones)
+    if (audioOutputType === 'bluetooth' && audioOutputName) {
+      list.push({
+        id: `bt:${audioOutputName}`,
+        kind: 'bluetooth',
+        title: 'Connected',
+        subtitle: audioOutputName,
+        deviceName: audioOutputName,
+        batteryPercent: btDeviceBattery >= 0 ? btDeviceBattery : undefined,
+        accentColor: '#30D158',
+      });
+    }
+
+    // 9. Do Not Disturb active pill
+    if (dndEnabled) {
+      list.push({
+        id: 'dnd-active',
+        kind: 'dnd',
+        title: 'Do Not Disturb',
+        subtitle: 'On',
+        accentColor: '#818CF8',
+      });
+    }
+
+    // 10. Silent Mode indicator (when not in DND)
+    if (!dndEnabled && ringerMode === 'silent') {
+      list.push({
+        id: 'silent-mode',
+        kind: 'silent',
+        title: 'Silent',
+        subtitle: 'Ringer muted',
+        accentColor: '#FF453A',
+      });
+    }
+
+    // 11. Other Ongoing System Activities (Hotspot, Casting, Progress)
     const ongoingNotif = notifications.find((n) => {
       if (!n.isOngoing) return false;
       if (callNotif && n.key === callNotif.key) return false;
+      if (recordingNotif && n.key === recordingNotif.key) return false;
       if (timerNotif && n.key === timerNotif.key) return false;
+      if (navNotif && n.key === navNotif.key) return false;
       const hay = `${n.title} ${n.text} ${n.appName}`.toLowerCase();
       return (
-        n.category === 'navigation' ||
         n.category === 'progress' ||
         hay.includes('hotspot') ||
-        hay.includes('recording') ||
-        hay.includes('navigation') ||
         hay.includes('tethering') ||
         hay.includes('casting')
       );
@@ -390,14 +543,14 @@ export function useDynamicIsland(enabled: boolean) {
       });
     }
 
-    // 7. Low Battery Alert (<= 15% and not charging) or Persistent Charging Status
-    if (!isCharging && batteryPercent > 0 && batteryPercent <= 15) {
+    // 12. Low Battery Alert (<= 20% and not charging) or Persistent Charging Status
+    if (!isCharging && batteryPercent > 0 && batteryPercent <= 20) {
       list.push({
         id: 'low-battery',
         kind: 'low-battery',
         title: 'Low Battery',
-        subtitle: `${batteryPercent}% remaining`,
-        accentColor: '#F87171',
+        subtitle: `${batteryPercent}%`,
+        accentColor: '#FF453A',
         batteryPercent,
       });
     } else if (isCharging && !chargingFlash) {
@@ -407,7 +560,7 @@ export function useDynamicIsland(enabled: boolean) {
         title:
           chargingType === 'wireless' ? 'Wireless Charging' : 'Charging',
         subtitle: batteryPercent >= 0 ? `${batteryPercent}%` : 'Connected',
-        accentColor: '#4ADE80',
+        accentColor: '#30D158',
         batteryPercent,
         chargingType,
       });
@@ -419,11 +572,17 @@ export function useDynamicIsland(enabled: boolean) {
     notifications,
     media,
     quickTimerEndMs,
+    quickTimerPausedMs,
     quickTimerDoneFlash,
     isCharging,
     chargingType,
     batteryPercent,
     chargingFlash,
+    audioOutputType,
+    audioOutputName,
+    btDeviceBattery,
+    dndEnabled,
+    ringerMode,
   ]);
 
   const playPause = useCallback(async () => {
@@ -459,6 +618,25 @@ export function useDynamicIsland(enabled: boolean) {
     await NotificationsBridge.mediaSeekTo(positionMs);
   }, []);
 
+  const toggleDnd = useCallback(async () => {
+    const next = !dndEnabled;
+    const ok = await SystemControlBridge.setDndEnabled(next);
+    if (ok) {
+      setDndEnabled(next);
+    } else {
+      await SystemControlBridge.openDndPermissionSettings();
+    }
+  }, [dndEnabled]);
+
+  const cycleRingerMode = useCallback(async () => {
+    const next = await SystemControlBridge.cycleRingerMode();
+    if (next) setRingerMode(next);
+  }, []);
+
+  const openAudioOutput = useCallback(async () => {
+    await SystemControlBridge.openBluetoothSettings();
+  }, []);
+
   const openActivity = useCallback(async (activity: IslandActivity) => {
     if (activity.kind === 'notification-toast') {
       setIncomingToast(null);
@@ -476,14 +654,22 @@ export function useDynamicIsland(enabled: boolean) {
     isCharging,
     chargingType,
     chargingToastNonce,
-    hasQuickTimer: Boolean(quickTimerEndMs && quickTimerEndMs > Date.now()),
+    hasQuickTimer: Boolean(
+      (quickTimerEndMs && quickTimerEndMs > Date.now()) ||
+        quickTimerPausedMs !== null
+    ),
+    quickTimerPaused: quickTimerPausedMs !== null,
     startQuickTimer,
+    togglePauseQuickTimer,
     addQuickTimerMinute,
     cancelQuickTimer,
     playPause,
     nextTrack,
     previousTrack,
     seekTo,
+    toggleDnd,
+    cycleRingerMode,
+    openAudioOutput,
     openActivity,
   };
 }

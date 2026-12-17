@@ -2102,13 +2102,18 @@ export const HomeScreen: React.FC = () => {
           activities={island.activities}
           topOffset={insets.top + 6}
           hasQuickTimer={island.hasQuickTimer}
+          quickTimerPaused={island.quickTimerPaused}
           onStartQuickTimer={island.startQuickTimer}
+          onTogglePauseQuickTimer={island.togglePauseQuickTimer}
           onAddQuickTimerMinute={island.addQuickTimerMinute}
           onCancelQuickTimer={island.cancelQuickTimer}
           onPlayPause={island.playPause}
           onNextTrack={island.nextTrack}
           onPreviousTrack={island.previousTrack}
           onSeekTo={island.seekTo}
+          onToggleDnd={island.toggleDnd}
+          onCycleRingerMode={island.cycleRingerMode}
+          onOpenAudioOutput={island.openAudioOutput}
           onOpenActivity={island.openActivity}
           onOpenAppPackage={(pkg) => {
             const target = appByPackage.get(pkg);
