@@ -285,6 +285,138 @@ half4 main(vec2 fragCoord) {
 }
 `);
 
+/**
+ * Liquid Glass Clock Refraction Shader (Procedural Wallpaper):
+ * Designed to be masked inside ultra-large Lock Screen clock glyphs via Skia <Mask>.
+ * Applies optical lens magnification, curved vertical glass ripple distortion,
+ * chromatic RGB dispersion, and creamy 9-tap circular blur — matching the exact
+ * Liquid Glass optics of the launcher's Dock & Control Centre surfaces.
+ */
+export const LIQUID_GLASS_CLOCK_PROCEDURAL_EFFECT = Skia.RuntimeEffect.Make(`
+uniform vec2 cardSize;
+uniform vec2 cardOrigin;
+uniform vec2 screenSize;
+uniform float preset;
+uniform float tintAlpha;
+
+${WALLPAPER_EVAL_GLSL}
+
+vec3 sampleBg(vec2 screenPos) {
+  vec2 uv = screenPos / max(screenSize, vec2(1.0));
+  return evalWallpaper(uv, preset);
+}
+
+half4 main(vec2 fragCoord) {
+  vec2 halfSize = max(cardSize * 0.5, vec2(1.0));
+  vec2 normP = (fragCoord - halfSize) / halfSize;
+  float r2 = clamp(dot(normP, normP), 0.0, 1.4);
+
+  // Convex glass barrel magnification + subtle vertical lens bending
+  vec2 radialDir = normalize(normP + vec2(0.0001));
+  vec2 lensShift = normP * (10.0 + 14.0 * r2) + vec2(sin(normP.y * 5.0) * 4.0, cos(normP.x * 4.5) * 3.0);
+  vec2 screenPos = cardOrigin + fragCoord;
+  vec2 refracted = screenPos - lensShift;
+
+  // Prismatic RGB chromatic dispersion + 9-tap optical blur
+  float disp = 2.6 + r2 * 2.8;
+  float blurStep = 4.6;
+  float diag = blurStep * 0.7071;
+
+  vec3 colCenter = vec3(
+    sampleBg(refracted - radialDir * disp).r,
+    sampleBg(refracted).g,
+    sampleBg(refracted + radialDir * disp).b
+  );
+  vec3 colSoft = (
+    colCenter * 2.0 +
+    sampleBg(refracted + vec2(blurStep, 0.0)) +
+    sampleBg(refracted - vec2(blurStep, 0.0)) +
+    sampleBg(refracted + vec2(0.0, blurStep)) +
+    sampleBg(refracted - vec2(0.0, blurStep)) +
+    sampleBg(refracted + vec2(diag, diag)) +
+    sampleBg(refracted + vec2(-diag, diag)) +
+    sampleBg(refracted + vec2(diag, -diag)) +
+    sampleBg(refracted + vec2(-diag, -diag))
+  ) / 10.0;
+
+  // Luminous crystal lift so glass numerals shimmer cleanly over dark or bright skies
+  vec3 glassCol = mix(colSoft * 1.08 + vec3(0.05), vec3(1.0), clamp(tintAlpha, 0.0, 0.92));
+  // Subtle icy specular sheen across the upper & lower curves
+  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.14 + smoothstep(-0.2, 1.0, normP.y) * 0.10;
+  glassCol += vec3(0.84, 0.95, 1.0) * sheen;
+
+  return half4(clamp(glassCol, 0.0, 1.0), 1.0);
+}
+`);
+
+/**
+ * Liquid Glass Clock Refraction Shader (Photo / Album Art Wallpaper):
+ * Samples the live HD album cover or custom gallery wallpaper in exact screen space,
+ * refracting & optically blurring it inside the giant clock numerals.
+ */
+export const LIQUID_GLASS_CLOCK_PHOTO_EFFECT = Skia.RuntimeEffect.Make(`
+uniform shader image;
+uniform vec2 imageSize;
+uniform vec2 cardSize;
+uniform vec2 cardOrigin;
+uniform vec2 screenSize;
+uniform float tintAlpha;
+
+vec3 samplePhoto(vec2 screenPos) {
+  vec2 uv = screenPos / max(screenSize, vec2(1.0));
+  float screenAspect = screenSize.x / max(screenSize.y, 1.0);
+  float imgAspect = imageSize.x / max(imageSize.y, 1.0);
+  vec2 scaledUv = uv;
+  if (imgAspect > screenAspect) {
+    float scale = screenAspect / imgAspect;
+    scaledUv.x = (uv.x - 0.5) * scale + 0.5;
+  } else {
+    float scale = imgAspect / screenAspect;
+    scaledUv.y = (uv.y - 0.5) * scale + 0.5;
+  }
+  vec2 px = clamp(scaledUv, vec2(0.0), vec2(1.0)) * imageSize;
+  return image.eval(px).rgb;
+}
+
+half4 main(vec2 fragCoord) {
+  vec2 halfSize = max(cardSize * 0.5, vec2(1.0));
+  vec2 normP = (fragCoord - halfSize) / halfSize;
+  float r2 = clamp(dot(normP, normP), 0.0, 1.4);
+
+  vec2 radialDir = normalize(normP + vec2(0.0001));
+  vec2 lensShift = normP * (10.0 + 14.0 * r2) + vec2(sin(normP.y * 5.0) * 4.0, cos(normP.x * 4.5) * 3.0);
+  vec2 screenPos = cardOrigin + fragCoord;
+  vec2 refracted = screenPos - lensShift;
+
+  float disp = 2.6 + r2 * 2.8;
+  float blurStep = 4.6;
+  float diag = blurStep * 0.7071;
+
+  vec3 colCenter = vec3(
+    samplePhoto(refracted - radialDir * disp).r,
+    samplePhoto(refracted).g,
+    samplePhoto(refracted + radialDir * disp).b
+  );
+  vec3 colSoft = (
+    colCenter * 2.0 +
+    samplePhoto(refracted + vec2(blurStep, 0.0)) +
+    samplePhoto(refracted - vec2(blurStep, 0.0)) +
+    samplePhoto(refracted + vec2(0.0, blurStep)) +
+    samplePhoto(refracted - vec2(0.0, blurStep)) +
+    samplePhoto(refracted + vec2(diag, diag)) +
+    samplePhoto(refracted + vec2(-diag, diag)) +
+    samplePhoto(refracted + vec2(diag, -diag)) +
+    samplePhoto(refracted + vec2(-diag, -diag))
+  ) / 10.0;
+
+  vec3 glassCol = mix(colSoft * 1.08 + vec3(0.05), vec3(1.0), clamp(tintAlpha, 0.0, 0.92));
+  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.14 + smoothstep(-0.2, 1.0, normP.y) * 0.10;
+  glassCol += vec3(0.84, 0.95, 1.0) * sheen;
+
+  return half4(clamp(glassCol, 0.0, 1.0), 1.0);
+}
+`);
+
 export function backdropModeToPresetIndex(mode: string): number {
   switch (mode) {
     case 'warm-taupe':

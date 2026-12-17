@@ -530,6 +530,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
           <LiquidGlassClockText
             timeString={`${displayHour}:${minutes}`}
             config={clockConfig}
+            backgroundImageUri={showAlbumArtBg ? media?.artworkUri : null}
           />
         </Pressable>
 
@@ -973,11 +974,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dateText: {
-    fontSize: 18.5,
+    fontSize: 19.5,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.94)',
+    color: 'rgba(255, 255, 255, 0.96)',
     letterSpacing: -0.2,
-    marginBottom: 2,
+    marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.28)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
   },
   openSpacer: {
     flex: 1,
