@@ -120,6 +120,68 @@ class GlassLauncherModule : Module() {
       context.startActivity(chooser)
       true
     }
+
+    AsyncFunction("getDisplayCutoutInfo") {
+      val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+      val screenHeightPx = context.resources.displayMetrics.heightPixels
+      val defaultResult = mapOf(
+        "hasTopCutout" to false,
+        "top" to 0.0,
+        "bottom" to 0.0,
+        "left" to 0.0,
+        "right" to 0.0,
+        "centerX" to 0.0,
+        "width" to 0.0,
+        "height" to 0.0,
+        "safeInsetTop" to 0.0
+      )
+
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        return@AsyncFunction defaultResult
+      }
+
+      val activity = appContext.currentActivity ?: return@AsyncFunction defaultResult
+      val rootInsets = activity.window?.decorView?.rootWindowInsets ?: return@AsyncFunction defaultResult
+      val cutout = rootInsets.displayCutout ?: return@AsyncFunction defaultResult
+      val safeTopDp = cutout.safeInsetTop / density.toDouble()
+
+      // Find the physical top camera punch-hole / notch bounding rect
+      val topRect = cutout.boundingRects.firstOrNull { rect ->
+        rect.bottom > 0 && rect.top < screenHeightPx / 4
+      }
+
+      if (topRect != null) {
+        val topDp = topRect.top / density.toDouble()
+        val bottomDp = topRect.bottom / density.toDouble()
+        val leftDp = topRect.left / density.toDouble()
+        val rightDp = topRect.right / density.toDouble()
+        mapOf(
+          "hasTopCutout" to true,
+          "top" to topDp,
+          "bottom" to bottomDp,
+          "left" to leftDp,
+          "right" to rightDp,
+          "centerX" to ((leftDp + rightDp) / 2.0),
+          "width" to (rightDp - leftDp),
+          "height" to (bottomDp - topDp),
+          "safeInsetTop" to safeTopDp
+        )
+      } else if (safeTopDp > 0.0) {
+        mapOf(
+          "hasTopCutout" to true,
+          "top" to 0.0,
+          "bottom" to safeTopDp,
+          "left" to 0.0,
+          "right" to 0.0,
+          "centerX" to 0.0,
+          "width" to 0.0,
+          "height" to safeTopDp,
+          "safeInsetTop" to safeTopDp
+        )
+      } else {
+        defaultResult
+      }
+    }
   }
 
   private fun queryLaunchableApps(): List<Map<String, Any>> {

@@ -34,6 +34,8 @@ import { useDynamicIsland } from '../hooks/useDynamicIsland';
 import { useNotificationBadges } from '../hooks/useNotificationBadges';
 import { useOtaUpdates } from '../hooks/useOtaUpdates';
 import {
+  DisplayCutoutInfo,
+  getDisplayCutoutInfo,
   InstalledApp,
   launchApp,
   openAppInfo,
@@ -207,6 +209,32 @@ export const HomeScreen: React.FC = () => {
   const [guideVisible, setGuideVisible] = useState(false);
   const [controlCentreVisible, setControlCentreVisible] = useState(false);
   const [lockCoverVisible, setLockCoverVisible] = useState(false);
+  const [displayCutout, setDisplayCutout] = useState<DisplayCutoutInfo | null>(
+    null
+  );
+
+  // Query exact physical camera cutout bounding rect (dp) so phones tuck the
+  // Dynamic Island directly underneath the punch-hole camera while tablets stay normal.
+  useEffect(() => {
+    let active = true;
+    const fetchCutout = () => {
+      getDisplayCutoutInfo().then((info) => {
+        if (active && info) setDisplayCutout(info);
+      });
+    };
+    fetchCutout();
+    const timer = setTimeout(fetchCutout, 260);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [screenWidth, screenHeight]);
+
+  const dynamicIslandTopOffset = isTablet
+    ? insets.top + 6
+    : displayCutout?.hasTopCutout && displayCutout.bottom > 0
+      ? Math.round(displayCutout.bottom) + 3
+      : Math.max(4, insets.top - 4);
 
   const scrollX = useSharedValue(0);
   const homeScale = useSharedValue(1);
@@ -2100,7 +2128,7 @@ export const HomeScreen: React.FC = () => {
       {prefs.dynamicIslandEnabled && !editMode && !isOnAppLibrary && (
         <DynamicIslandPill
           activities={island.activities}
-          topOffset={insets.top + 6}
+          topOffset={dynamicIslandTopOffset}
           hasQuickTimer={island.hasQuickTimer}
           quickTimerPaused={island.quickTimerPaused}
           onStartQuickTimer={island.startQuickTimer}

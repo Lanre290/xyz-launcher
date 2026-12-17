@@ -220,6 +220,7 @@ function withGlassLauncherTheme(config) {
         'android:navigationBarColor': '@android:color/transparent',
         'android:enforceNavigationBarContrast': 'false',
         'android:enforceStatusBarContrast': 'false',
+        'android:windowLayoutInDisplayCutoutMode': 'shortEdges',
       };
 
       for (const [name, value] of Object.entries(desiredItems)) {

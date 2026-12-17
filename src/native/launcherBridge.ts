@@ -2,10 +2,11 @@ import { Platform } from 'react-native';
 import GlassLauncher, {
   AppCategory,
   AppsChangedEvent,
+  DisplayCutoutInfo,
   InstalledApp,
 } from '../../modules/glass-launcher/src';
 
-export type { AppCategory, InstalledApp, AppsChangedEvent };
+export type { AppCategory, InstalledApp, AppsChangedEvent, DisplayCutoutInfo };
 
 /**
  * Checks whether the native Kotlin GlassLauncher module is linked and available.
@@ -55,6 +56,17 @@ export async function openDefaultLauncherSettings(): Promise<boolean> {
 export async function openWallpaperSettings(): Promise<boolean> {
   if (!GlassLauncher) return false;
   return GlassLauncher.openWallpaperSettings();
+}
+
+export async function getDisplayCutoutInfo(): Promise<DisplayCutoutInfo | null> {
+  if (!GlassLauncher || typeof GlassLauncher.getDisplayCutoutInfo !== 'function') {
+    return null;
+  }
+  try {
+    return await GlassLauncher.getDisplayCutoutInfo();
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeAppsChanged(

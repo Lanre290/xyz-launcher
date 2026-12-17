@@ -27,6 +27,18 @@ export interface AppsChangedEvent {
   packageName: string;
 }
 
+export interface DisplayCutoutInfo {
+  hasTopCutout: boolean;
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  centerX: number;
+  width: number;
+  height: number;
+  safeInsetTop: number;
+}
+
 export interface GlassLauncherNativeModule {
   getInstalledApps(): Promise<InstalledApp[]>;
   launchApp(packageName: string, activityName?: string | null): Promise<boolean>;
@@ -35,6 +47,7 @@ export interface GlassLauncherNativeModule {
   isDefaultLauncher(): Promise<boolean>;
   openDefaultLauncherSettings(): Promise<boolean>;
   openWallpaperSettings(): Promise<boolean>;
+  getDisplayCutoutInfo(): Promise<DisplayCutoutInfo>;
   addListener(
     eventName: 'onAppsChanged',
     listener: (event: AppsChangedEvent) => void
