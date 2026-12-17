@@ -317,9 +317,9 @@ half4 main(vec2 fragCoord) {
   vec2 screenPos = cardOrigin + fragCoord;
   vec2 refracted = screenPos - lensShift;
 
-  // Prismatic RGB chromatic dispersion + 9-tap optical blur
-  float disp = 2.6 + r2 * 2.8;
-  float blurStep = 4.6;
+  // Prismatic RGB chromatic dispersion + creamy 9-tap optical glass blur
+  float disp = 2.8 + r2 * 3.0;
+  float blurStep = 6.2;
   float diag = blurStep * 0.7071;
 
   vec3 colCenter = vec3(
@@ -339,11 +339,10 @@ half4 main(vec2 fragCoord) {
     sampleBg(refracted + vec2(-diag, -diag))
   ) / 10.0;
 
-  // Luminous crystal lift so glass numerals shimmer cleanly over dark or bright skies
-  vec3 glassCol = mix(colSoft * 1.08 + vec3(0.05), vec3(1.0), clamp(tintAlpha, 0.0, 0.92));
-  // Subtle icy specular sheen across the upper & lower curves
-  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.14 + smoothstep(-0.2, 1.0, normP.y) * 0.10;
-  glassCol += vec3(0.84, 0.95, 1.0) * sheen;
+  // Crystal-clear optical glass body (preserves rich background colors through the glass)
+  vec3 glassCol = mix(colSoft * 1.06, vec3(1.0), clamp(tintAlpha, 0.0, 0.90));
+  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.08 + smoothstep(-0.1, 1.0, normP.y) * 0.12;
+  glassCol += vec3(0.86, 0.95, 1.0) * sheen;
 
   return half4(clamp(glassCol, 0.0, 1.0), 1.0);
 }
@@ -388,8 +387,8 @@ half4 main(vec2 fragCoord) {
   vec2 screenPos = cardOrigin + fragCoord;
   vec2 refracted = screenPos - lensShift;
 
-  float disp = 2.6 + r2 * 2.8;
-  float blurStep = 4.6;
+  float disp = 2.8 + r2 * 3.0;
+  float blurStep = 6.2;
   float diag = blurStep * 0.7071;
 
   vec3 colCenter = vec3(
@@ -409,9 +408,9 @@ half4 main(vec2 fragCoord) {
     samplePhoto(refracted + vec2(-diag, -diag))
   ) / 10.0;
 
-  vec3 glassCol = mix(colSoft * 1.08 + vec3(0.05), vec3(1.0), clamp(tintAlpha, 0.0, 0.92));
-  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.14 + smoothstep(-0.2, 1.0, normP.y) * 0.10;
-  glassCol += vec3(0.84, 0.95, 1.0) * sheen;
+  vec3 glassCol = mix(colSoft * 1.06, vec3(1.0), clamp(tintAlpha, 0.0, 0.90));
+  float sheen = smoothstep(0.95, -0.55, normP.y) * 0.08 + smoothstep(-0.1, 1.0, normP.y) * 0.12;
+  glassCol += vec3(0.86, 0.95, 1.0) * sheen;
 
   return half4(clamp(glassCol, 0.0, 1.0), 1.0);
 }

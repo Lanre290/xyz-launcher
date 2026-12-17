@@ -60,20 +60,23 @@ function resolveSkiaFontFamily(fontId: LockClockFontId): string {
     case 'mono':
       return 'monospace';
     case 'classic':
-      return Platform.OS === 'android' ? 'sans-serif-light' : 'Helvetica Neue';
+      return Platform.OS === 'android' ? 'sans-serif-medium' : 'Helvetica Neue';
     default:
-      return Platform.OS === 'android' ? 'sans-serif-condensed' : 'Helvetica Neue';
+      // Full-bodied sans-serif so the 3D Liquid Glass bevel & internal caustic
+      // shine inside thick, sculptural numerals (just like Apple iOS 26)
+      return Platform.OS === 'android' ? 'sans-serif' : 'Helvetica Neue';
   }
 }
 
 /**
- * Apple iOS 26 Ultra-Large Liquid Glass Lock Screen Clock:
- * - Massive tall slender numerals spanning ~80% screen width and ~38% screen height
- * - True Skia GPU Liquid Glass refraction shader masked directly into the glyphs
- *   (sampling the live album cover, custom photo, or procedural silk wallpaper in
- *   exact screen space with lens magnification, RGB chromatic dispersion, and
- *   9-tap optical blur — matching the launcher's LiquidGlassSurface optics)
- * - Sculpted 3D inner caustic bevel + razor-sharp Fresnel specular rim
+ * Apple iOS 26 Sculpted 3D Liquid Glass Lock Screen Clock:
+ * - Bold, plump, translucent glass numerals with crystal-clear optical center
+ * - Real GPU refraction + creamy optical blur of the live album art or wallpaper
+ * - Multi-pass 3D pillow glass lighting clipped inside the glyph mask:
+ *   1) Subtle internal refractive depth shadow
+ *   2) Bright top-left specular inner bevel
+ *   3) Thick luminous bottom-right internal caustic reflection
+ *   4) Razor-sharp Fresnel outer glass contour rim
  */
 export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
   React.memo(({ timeString, config, backgroundImageUri, width }) => {
@@ -89,7 +92,7 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
       width ?? Math.min(screenWidth - 16, isTablet ? 520 : screenWidth - 16);
 
     const isTallStyle = config.font === 'tall';
-    const fontSize = isTallStyle ? 172 : config.font === 'mono' ? 116 : 134;
+    const fontSize = isTallStyle ? 158 : config.font === 'mono' ? 116 : 142;
 
     const skiaFont = useMemo(() => {
       try {
@@ -100,8 +103,8 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
             config.font === 'editorial'
               ? '700'
               : config.font === 'tall'
-                ? '400'
-                : '300',
+                ? '600'
+                : '500',
         });
       } catch {
         return null;
@@ -143,27 +146,30 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
     const intensity = Math.max(0.06, Math.min(1, config.glassIntensity));
     const isSolid = config.material === 'solid';
 
-    // Ultra-tall vertical elongation matching the iconic iOS 26 Lock Screen 9:41 proportions
+    // Sculptural tall glass proportions: bold, thick strokes that keep pillowy 3D depth
     const rawStretchY = isTallStyle
-      ? Math.max(1.75, Math.min(2.45, config.stretchY + 0.15))
-      : Math.max(1.0, Math.min(1.7, config.stretchY * 0.78));
+      ? Math.max(1.25, Math.min(2.15, config.stretchY * 0.86))
+      : Math.max(1.0, Math.min(1.55, config.stretchY * 0.68));
 
     const maxCanvasHeight = Math.min(
-      isTablet ? 390 : 346,
-      Math.round(screenHeight * 0.40)
+      isTablet ? 360 : 320,
+      Math.round(screenHeight * 0.37)
     );
     const effectiveStretchY = Math.min(
       rawStretchY,
-      Math.max(1.2, (maxCanvasHeight - 16) / (fontSize * 0.85))
+      Math.max(1.05, (maxCanvasHeight - 20) / (fontSize * 0.86))
     );
-    const canvasHeight = Math.round(fontSize * 0.86 * effectiveStretchY + 14);
+    const canvasHeight = Math.round(fontSize * 0.88 * effectiveStretchY + 20);
 
     if (!skiaFont) {
       return (
         <View
           ref={containerRef}
           onLayout={handleLayout}
-          style={[styles.fallbackWrap, { width: canvasWidth, height: canvasHeight }]}
+          style={[
+            styles.fallbackWrap,
+            { width: canvasWidth, height: canvasHeight },
+          ]}
         >
           <Text
             style={[
@@ -171,7 +177,7 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
               {
                 fontSize,
                 color: hexToRgba(config.tintColor, isSolid ? 0.92 : 0.42),
-                transform: [{ scaleX: isTallStyle ? 0.85 : 0.95 }, { scaleY: effectiveStretchY }],
+                transform: [{ scaleY: effectiveStretchY }],
               },
             ]}
           >
@@ -182,46 +188,50 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
     }
 
     const measuredWidth = Math.max(1, skiaFont.measureText(timeString).width);
-    // Target ~80% width for 3-digit times (9:41) and ~90% for 4-digit times (12:41)
-    const targetFillWidth = canvasWidth * (timeString.length <= 4 ? 0.80 : 0.90);
+    // Span ~82% of screen width for 3-digit (9:41) and ~90% for 4-digit (12:41)
+    const targetFillWidth = canvasWidth * (timeString.length <= 4 ? 0.84 : 0.91);
     const desiredScaleX = targetFillWidth / measuredWidth;
-    const scaleX = isTallStyle
-      ? Math.max(0.68, Math.min(1.06, desiredScaleX))
-      : Math.max(0.76, Math.min(1.08, desiredScaleX));
+    const scaleX = Math.max(0.68, Math.min(1.04, desiredScaleX));
 
     const scaledWidth = measuredWidth * scaleX;
-    const startX = Math.max(4, (canvasWidth - scaledWidth) / 2);
+    const startX = Math.max(6, (canvasWidth - scaledWidth) / 2);
     const baselineY = fontSize * 0.82;
 
     const glyphTransform = [
       { translateX: startX },
-      { translateY: 4 },
+      { translateY: 6 },
       { scaleX },
       { scaleY: effectiveStretchY },
     ];
 
-    // Active optical backdrop image: live album cover > custom gallery wallpaper > procedural silk
+    // Active optical backdrop: live album cover > custom photo > procedural silk
     const activePhoto =
       albumImage ??
       (env.backdropMode === 'custom-photo' ? env.wallpaperImage : null);
-    const usePhotoShader = Boolean(activePhoto && LIQUID_GLASS_CLOCK_PHOTO_EFFECT);
+    const usePhotoShader = Boolean(
+      activePhoto && LIQUID_GLASS_CLOCK_PHOTO_EFFECT
+    );
     const useProceduralShader =
       !usePhotoShader && Boolean(LIQUID_GLASS_CLOCK_PROCEDURAL_EFFECT);
 
+    // Keep glass center optically crystal-clear (no chalky wash!)
     const shaderTintAlpha = isSolid
-      ? Math.max(0.84, intensity)
-      : 0.14 + intensity * 0.34;
+      ? Math.max(0.86, intensity)
+      : 0.04 + intensity * 0.14;
 
-    const bodyTopAlpha = isSolid ? 0.86 : 0.22 + intensity * 0.38;
-    const bodyMidAlpha = isSolid ? 0.92 : 0.10 + intensity * 0.26;
-    const bodyBotAlpha = isSolid ? 0.84 : 0.24 + intensity * 0.36;
-
-    const rimTopAlpha = isSolid ? 0.34 : 0.96;
-    const rimBotAlpha = isSolid ? 0.28 : 0.84;
+    const tintGlazeTop = isSolid ? 0.88 : 0.08 + intensity * 0.16;
+    const tintGlazeMid = isSolid ? 0.94 : 0.02 + intensity * 0.08;
+    const tintGlazeBot = isSolid ? 0.84 : 0.14 + intensity * 0.18;
 
     const glyphMask = (
       <Group transform={glyphTransform}>
-        <SkiaText x={0} y={baselineY} text={timeString} font={skiaFont} color="#FFFFFF" />
+        <SkiaText
+          x={0}
+          y={baselineY}
+          text={timeString}
+          font={skiaFont}
+          color="#FFFFFF"
+        />
       </Group>
     );
 
@@ -234,21 +244,22 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
         pointerEvents="none"
       >
         <Canvas style={{ width: canvasWidth, height: canvasHeight }}>
-          {/* 0. Soft ambient depth shadow behind the sculpted glass numerals */}
-          <Group transform={glyphTransform} opacity={0.30}>
+          {/* 0. Soft diffused ambient shadow behind the 3D glass numerals */}
+          <Group transform={glyphTransform} opacity={0.28}>
             <SkiaText
-              x={0}
-              y={baselineY + 2}
+              x={1}
+              y={baselineY + 4}
               text={timeString}
               font={skiaFont}
-              color="rgba(0, 0, 0, 0.55)"
+              color="rgba(0, 10, 32, 0.72)"
             >
-              <BlurMask blur={14} style="normal" />
+              <BlurMask blur={11} style="normal" />
             </SkiaText>
           </Group>
 
-          {/* 1. Masked Liquid Glass Interior: real refracted backdrop + crystal sheen + 3D inner bevel */}
+          {/* 1. Masked Optical Glass Interior */}
           <Mask mode="alpha" mask={glyphMask}>
+            {/* 1a. Live refracted & optically blurred wallpaper/album art */}
             {usePhotoShader && activePhoto ? (
               <Fill>
                 <Shader
@@ -290,46 +301,88 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
               </Fill>
             ) : null}
 
-            {/* Luminous translucent tint gradient (tinted by user's selected clock color) */}
+            {/* 1b. Ultra-clean translucent crystal glaze (respects user tint & Glass/Solid slider) */}
             <Fill>
               <LinearGradient
                 start={vec(0, 0)}
                 end={vec(0, canvasHeight)}
                 colors={[
-                  hexToRgba(config.tintColor, bodyTopAlpha),
-                  hexToRgba(config.tintColor, bodyMidAlpha),
-                  hexToRgba(config.tintColor, bodyBotAlpha),
+                  hexToRgba(config.tintColor, tintGlazeTop),
+                  hexToRgba(config.tintColor, tintGlazeMid),
+                  hexToRgba(config.tintColor, tintGlazeBot),
                 ]}
               />
             </Fill>
 
-            {/* 3D curved inner caustic bevel glow (clipped to interior by Mask!) */}
+            {/* 1c. Subtle internal refractive thickness shadow (gives sculpted 3D glass depth) */}
             {!isSolid && (
-              <Group transform={glyphTransform}>
+              <Group transform={glyphTransform} opacity={0.28}>
                 <SkiaText
-                  x={0}
-                  y={baselineY}
+                  x={2.2}
+                  y={baselineY + 2.4}
                   text={timeString}
                   font={skiaFont}
                   style="stroke"
-                  strokeWidth={6.5}
+                  strokeWidth={4.2}
+                  color="rgba(8, 22, 58, 0.85)"
+                >
+                  <BlurMask blur={3.2} style="normal" />
+                </SkiaText>
+              </Group>
+            )}
+
+            {/* 1d. Thick pillowy bottom-right internal caustic reflection (signature iOS 26 glass glow!) */}
+            {!isSolid && (
+              <Group transform={glyphTransform}>
+                <SkiaText
+                  x={-1.8}
+                  y={baselineY - 2.6}
+                  text={timeString}
+                  font={skiaFont}
+                  style="stroke"
+                  strokeWidth={8.5}
+                >
+                  <LinearGradient
+                    start={vec(0, 0)}
+                    end={vec(0, fontSize)}
+                    colors={[
+                      'rgba(255, 255, 255, 0.28)',
+                      'rgba(215, 238, 255, 0.56)',
+                      'rgba(255, 255, 255, 0.96)',
+                    ]}
+                  />
+                  <BlurMask blur={4.8} style="normal" />
+                </SkiaText>
+              </Group>
+            )}
+
+            {/* 1e. Crisp bright top-left specular inner bevel */}
+            {!isSolid && (
+              <Group transform={glyphTransform}>
+                <SkiaText
+                  x={1.2}
+                  y={baselineY + 1.2}
+                  text={timeString}
+                  font={skiaFont}
+                  style="stroke"
+                  strokeWidth={4.4}
                 >
                   <LinearGradient
                     start={vec(0, 0)}
                     end={vec(measuredWidth, fontSize)}
                     colors={[
-                      'rgba(255, 255, 255, 0.86)',
-                      'rgba(195, 232, 255, 0.34)',
-                      'rgba(255, 255, 255, 0.72)',
+                      'rgba(255, 255, 255, 0.92)',
+                      'rgba(220, 240, 255, 0.25)',
+                      'rgba(255, 255, 255, 0.65)',
                     ]}
                   />
-                  <BlurMask blur={3.2} style="normal" />
+                  <BlurMask blur={2.1} style="normal" />
                 </SkiaText>
               </Group>
             )}
           </Mask>
 
-          {/* 2. Razor-sharp Apple Fresnel outer specular rim highlight */}
+          {/* 2. Razor-sharp Fresnel outer glass rim contour */}
           <Group transform={glyphTransform}>
             <SkiaText
               x={0}
@@ -337,15 +390,15 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
               text={timeString}
               font={skiaFont}
               style="stroke"
-              strokeWidth={isSolid ? 0.9 : 1.5}
+              strokeWidth={isSolid ? 0.8 : 1.35}
             >
               <LinearGradient
                 start={vec(0, 0)}
                 end={vec(measuredWidth, fontSize)}
                 colors={[
-                  hexToRgba('#FFFFFF', rimTopAlpha),
-                  hexToRgba(config.tintColor, rimTopAlpha * 0.56),
-                  hexToRgba('#FFFFFF', rimBotAlpha),
+                  hexToRgba('#FFFFFF', isSolid ? 0.34 : 0.95),
+                  hexToRgba(config.tintColor, isSolid ? 0.22 : 0.42),
+                  hexToRgba('#FFFFFF', isSolid ? 0.28 : 0.92),
                 ]}
               />
             </SkiaText>
@@ -365,7 +418,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fallbackText: {
-    fontWeight: '400',
+    fontWeight: '600',
     letterSpacing: -2,
   },
 });
