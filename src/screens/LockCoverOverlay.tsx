@@ -1,4 +1,12 @@
-import React, { ComponentRef, RefObject, useEffect, useMemo, useState } from 'react';
+import React, {
+  ComponentRef,
+  RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Image,
   LayoutChangeEvent,
@@ -316,6 +324,32 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   const [scrubWidth, setScrubWidth] = useState(240);
   const [isScrubbing, setIsScrubbing] = useState(false);
 
+  const overlayRootRef = useRef<ComponentRef<typeof View>>(null);
+  const [overlayBounds, setOverlayBounds] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }>({ x: 0, y: 0, w: screenWidth, h: screenHeight });
+  const [layoutEpoch, setLayoutEpoch] = useState(0);
+
+  const measureOverlayBounds = useCallback(() => {
+    const node = overlayRootRef.current;
+    if (node && typeof node.measureInWindow === 'function') {
+      node.measureInWindow((x: number, y: number, w: number, h: number) => {
+        if (w <= 0 || h <= 0) return;
+        setOverlayBounds((prev) =>
+          Math.abs(prev.x - x) < 1 &&
+          Math.abs(prev.y - y) < 1 &&
+          Math.abs(prev.w - w) < 1 &&
+          Math.abs(prev.h - h) < 1
+            ? prev
+            : { x, y, w, h }
+        );
+      });
+    }
+  }, []);
+
   const progress = useSharedValue(0);
   const dragY = useSharedValue(0);
 
@@ -553,6 +587,38 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
       ? Math.max(0, Math.min(1, livePosMs / media.durationMs))
       : 0;
 
+  useEffect(() => {
+    if (!mounted) return;
+    const raf = requestAnimationFrame(() => {
+      measureOverlayBounds();
+      setLayoutEpoch((n) => n + 1);
+    });
+    const t1 = setTimeout(() => {
+      measureOverlayBounds();
+      setLayoutEpoch((n) => n + 1);
+    }, 320);
+    const t2 = setTimeout(() => {
+      measureOverlayBounds();
+      setLayoutEpoch((n) => n + 1);
+    }, 620);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [
+    mounted,
+    visible,
+    screenWidth,
+    screenHeight,
+    notifStackExpanded,
+    notifications.length,
+    media?.title,
+    media?.artworkUri,
+    customizerVisible,
+    measureOverlayBounds,
+  ]);
+
   const showAlbumArtBg = Boolean(
     clockConfig.albumArtWallpaper && media?.artworkUri
   );
@@ -560,6 +626,29 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
   const albumBgSkImage = useImage(
     showAlbumArtBg && media?.artworkUri ? media.artworkUri : undefined
   );
+
+  const bgWidth = overlayBounds.w > 0 ? overlayBounds.w : screenWidth;
+  const bgHeight = overlayBounds.h > 0 ? overlayBounds.h : screenHeight;
+
+  const heroRect = useMemo<[number, number, number, number]>(() => {
+    if (!albumBgSkImage) {
+      return [0, 0, bgWidth, bgHeight];
+    }
+    const imgW = Math.max(1, albumBgSkImage.width());
+    const imgH = Math.max(1, albumBgSkImage.height());
+    const imgAspect = imgW / imgH;
+    const maxHeroH = Math.round(bgHeight * 0.68);
+    let heroW = bgWidth;
+    let heroH = Math.round(heroW / imgAspect);
+    if (heroH > maxHeroH) {
+      heroH = maxHeroH;
+      heroW = Math.round(heroH * imgAspect);
+    }
+    const heroX = Math.round((bgWidth - heroW) / 2);
+    const heroY = Math.round((bgHeight - heroH) * 0.43);
+    return [heroX, heroY, heroW, heroH];
+  }, [albumBgSkImage, bgWidth, bgHeight]);
+
   const lockGlassEnv = useMemo(
     () =>
       showAlbumArtBg && albumBgSkImage
@@ -567,6 +656,11 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             ...parentGlassEnv,
             backdropMode: 'custom-photo',
             wallpaperImage: albumBgSkImage,
+            screenSize: [bgWidth, bgHeight] as [number, number],
+            rootOrigin: [overlayBounds.x, overlayBounds.y] as [number, number],
+            heroMode: true,
+            heroRect,
+            layoutEpoch,
           }
         : {
             ...parentGlassEnv,
@@ -574,14 +668,32 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
               backdropMode === 'system-wallpaper'
                 ? 'liquid-ocean'
                 : backdropMode,
+            screenSize: [bgWidth, bgHeight] as [number, number],
+            rootOrigin: [overlayBounds.x, overlayBounds.y] as [number, number],
+            heroMode: false,
+            layoutEpoch,
           },
-    [showAlbumArtBg, albumBgSkImage, parentGlassEnv, backdropMode]
+    [
+      showAlbumArtBg,
+      albumBgSkImage,
+      parentGlassEnv,
+      backdropMode,
+      bgWidth,
+      bgHeight,
+      overlayBounds.x,
+      overlayBounds.y,
+      heroRect,
+      layoutEpoch,
+    ]
   );
 
   if (!mounted) return null;
 
   return (
     <Animated.View
+      ref={overlayRootRef}
+      collapsable={false}
+      onLayout={measureOverlayBounds}
       style={[styles.overlayRoot, backdropAnimStyle]}
       pointerEvents={visible ? 'auto' : 'none'}
       renderToHardwareTextureAndroid
@@ -591,18 +703,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           {albumBgSkImage ? (
             (() => {
-              const imgW = Math.max(1, albumBgSkImage.width());
-              const imgH = Math.max(1, albumBgSkImage.height());
-              const imgAspect = imgW / imgH;
-              const maxHeroH = Math.round(screenHeight * 0.68);
-              let heroW = screenWidth;
-              let heroH = Math.round(heroW / imgAspect);
-              if (heroH > maxHeroH) {
-                heroH = maxHeroH;
-                heroW = Math.round(heroH * imgAspect);
-              }
-              const heroX = Math.round((screenWidth - heroW) / 2);
-              const heroY = Math.round((screenHeight - heroH) * 0.43);
+              const [heroX, heroY, heroW, heroH] = heroRect;
               const needsSideFeather = heroX > 2;
 
               const verticalFeatherMask = (
@@ -655,8 +756,8 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
                     image={albumBgSkImage}
                     x={0}
                     y={0}
-                    width={screenWidth}
-                    height={screenHeight}
+                    width={bgWidth}
+                    height={bgHeight}
                     fit="cover"
                   >
                     <Blur blur={44} mode="clamp" />
@@ -719,16 +820,17 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
         </View>
       )}
 
-      <Animated.View
-        style={[
-          styles.container,
-          animStyle,
-          {
-            paddingTop: insets.top + 18,
-            paddingBottom: Math.max(insets.bottom, 16),
-          },
-        ]}
-      >
+      <GlassEnvironmentProvider value={lockGlassEnv}>
+        <Animated.View
+          style={[
+            styles.container,
+            animStyle,
+            {
+              paddingTop: insets.top + 18,
+              paddingBottom: Math.max(insets.bottom, 16),
+            },
+          ]}
+        >
         {/* TOP: Clean Apple Date + Ultra-Tall Stretched Liquid Glass Clock (Long-press to customize) */}
         <Pressable
           onPress={() => {
@@ -1182,6 +1284,7 @@ export const LockCoverOverlay: React.FC<LockCoverOverlayProps> = ({
             </GestureDetector>
           </GlassEnvironmentProvider>
         </Animated.View>
+      </GlassEnvironmentProvider>
     </Animated.View>
   );
 };

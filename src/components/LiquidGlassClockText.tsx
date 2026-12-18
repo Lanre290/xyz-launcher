@@ -129,12 +129,14 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
       const raf = requestAnimationFrame(remeasureNow);
       const t1 = setTimeout(remeasureNow, 180);
       const t2 = setTimeout(remeasureNow, 400);
+      const t3 = setTimeout(remeasureNow, 640);
       return () => {
         cancelAnimationFrame(raf);
         clearTimeout(t1);
         clearTimeout(t2);
+        clearTimeout(t3);
       };
-    }, [screenWidth, screenHeight, remeasureNow]);
+    }, [screenWidth, screenHeight, env.layoutEpoch, remeasureNow]);
 
     const handleLayout = useCallback(
       (_e: LayoutChangeEvent) => {
@@ -235,6 +237,19 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
       </Group>
     );
 
+    const relOriginX = origin.x - (env.rootOrigin?.[0] ?? 0);
+    const relOriginY = origin.y - (env.rootOrigin?.[1] ?? 0);
+    const activeScreenSize: [number, number] = env.screenSize ?? [
+      screenWidth,
+      screenHeight,
+    ];
+    const activeHeroRect: [number, number, number, number] = env.heroRect ?? [
+      0,
+      0,
+      activeScreenSize[0],
+      activeScreenSize[1],
+    ];
+
     return (
       <View
         ref={containerRef}
@@ -267,9 +282,11 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
                   uniforms={{
                     imageSize: [activePhoto.width(), activePhoto.height()],
                     cardSize: [canvasWidth, canvasHeight],
-                    cardOrigin: [origin.x, origin.y],
-                    screenSize: [screenWidth, screenHeight],
+                    cardOrigin: [relOriginX, relOriginY],
+                    screenSize: activeScreenSize,
                     tintAlpha: shaderTintAlpha,
+                    heroMode: env.heroMode ? 1 : 0,
+                    heroRect: activeHeroRect,
                   }}
                 >
                   <ImageShader
@@ -288,8 +305,8 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
                   source={LIQUID_GLASS_CLOCK_PROCEDURAL_EFFECT!}
                   uniforms={{
                     cardSize: [canvasWidth, canvasHeight],
-                    cardOrigin: [origin.x, origin.y],
-                    screenSize: [screenWidth, screenHeight],
+                    cardOrigin: [relOriginX, relOriginY],
+                    screenSize: activeScreenSize,
                     preset: backdropModeToPresetIndex(
                       env.backdropMode === 'system-wallpaper'
                         ? 'liquid-ocean'

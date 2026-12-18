@@ -101,12 +101,14 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
       const raf = requestAnimationFrame(remeasureNow);
       const t1 = setTimeout(remeasureNow, 180);
       const t2 = setTimeout(remeasureNow, 380);
+      const t3 = setTimeout(remeasureNow, 620);
       return () => {
         cancelAnimationFrame(raf);
         clearTimeout(t1);
         clearTimeout(t2);
+        clearTimeout(t3);
       };
-    }, [refract, screenWidth, screenHeight, remeasureNow]);
+    }, [refract, screenWidth, screenHeight, env.layoutEpoch, remeasureNow]);
 
     const measureFrame = useCallback(
       (e: LayoutChangeEvent) => {
@@ -154,6 +156,19 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
         env.wallpaperImage != null &&
         LIQUID_GLASS_PHOTO_EFFECT != null;
 
+      const relOriginX = frame.x - (env.rootOrigin?.[0] ?? 0);
+      const relOriginY = frame.y - (env.rootOrigin?.[1] ?? 0);
+      const activeScreenSize: [number, number] = env.screenSize ?? [
+        screenWidth,
+        screenHeight,
+      ];
+      const activeHeroRect: [number, number, number, number] = env.heroRect ?? [
+        0,
+        0,
+        activeScreenSize[0],
+        activeScreenSize[1],
+      ];
+
       return (
         <View
           ref={containerRef}
@@ -184,11 +199,13 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
                         env.wallpaperImage.height(),
                       ],
                       cardSize: [frame.width, frame.height],
-                      cardOrigin: [frame.x, frame.y],
-                      screenSize: [screenWidth, screenHeight],
+                      cardOrigin: [relOriginX, relOriginY],
+                      screenSize: activeScreenSize,
                       radius: effectiveRadius,
                       parallaxX: 0,
                       tintAlpha: spec.shaderTintAlpha,
+                      heroMode: env.heroMode ? 1 : 0,
+                      heroRect: activeHeroRect,
                     }}
                   >
                     <ImageShader
@@ -205,8 +222,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = React.memo(
                     source={LIQUID_GLASS_PROCEDURAL_EFFECT!}
                     uniforms={{
                       cardSize: [frame.width, frame.height],
-                      cardOrigin: [frame.x, frame.y],
-                      screenSize: [screenWidth, screenHeight],
+                      cardOrigin: [relOriginX, relOriginY],
+                      screenSize: activeScreenSize,
                       radius: effectiveRadius,
                       preset: backdropModeToPresetIndex(env.backdropMode),
                       parallaxX: 0,

@@ -204,12 +204,13 @@ uniform vec2 screenSize;
 uniform float radius;
 uniform float parallaxX;
 uniform float tintAlpha;
+uniform float heroMode;
+uniform vec4 heroRect;
 
 ${LIQUID_GLASS_SDF_HELPERS}
 
-vec3 samplePhoto(vec2 screenPos) {
+vec2 coverUvToPx(vec2 screenPos) {
   vec2 uv = (screenPos + vec2(parallaxX, 0.0)) / max(screenSize, vec2(1.0));
-  // Aspect-fill (cover) mapping from screen UV to photo pixels
   float screenAspect = screenSize.x / max(screenSize.y, 1.0);
   float imgAspect = imageSize.x / max(imageSize.y, 1.0);
   vec2 scaledUv = uv;
@@ -220,8 +221,43 @@ vec3 samplePhoto(vec2 screenPos) {
     float scale = imgAspect / screenAspect;
     scaledUv.y = (uv.y - 0.5) * scale + 0.5;
   }
-  vec2 px = clamp(scaledUv, vec2(0.0), vec2(1.0)) * imageSize;
-  return image.eval(px).rgb;
+  return clamp(scaledUv, vec2(0.0), vec2(1.0)) * imageSize;
+}
+
+vec3 samplePhoto(vec2 screenPos) {
+  vec2 coverPx = coverUvToPx(screenPos);
+  if (heroMode < 0.5) {
+    return image.eval(coverPx).rgb;
+  }
+
+  // Approximate the blurred atmospheric bleed (Blur blur=44)
+  float bOff = 28.0;
+  vec3 bleedCol = (
+    image.eval(coverPx).rgb +
+    image.eval(coverUvToPx(screenPos + vec2(bOff, 0.0))).rgb +
+    image.eval(coverUvToPx(screenPos - vec2(bOff, 0.0))).rgb +
+    image.eval(coverUvToPx(screenPos + vec2(0.0, bOff))).rgb +
+    image.eval(coverUvToPx(screenPos - vec2(0.0, bOff))).rgb
+  ) * 0.2;
+
+  // Sample the uncropped sharp hero cover at exact heroRect coordinates
+  vec2 hUv = (screenPos - heroRect.xy) / max(heroRect.zw, vec2(1.0));
+  float vy = smoothstep(0.0, 0.16, hUv.y) * (1.0 - smoothstep(0.84, 1.0, hUv.y));
+  float vx = heroRect.x > 2.0
+    ? smoothstep(0.0, 0.14, hUv.x) * (1.0 - smoothstep(0.86, 1.0, hUv.x))
+    : step(0.0, hUv.x) * step(hUv.x, 1.0);
+  float heroMask = clamp(vx * vy, 0.0, 1.0);
+
+  vec2 heroPx = clamp(hUv, vec2(0.0), vec2(1.0)) * imageSize;
+  vec3 heroCol = image.eval(heroPx).rgb;
+  vec3 col = mix(bleedCol, heroCol, heroMask);
+
+  // Match LockCoverOverlay's subtle vertical contrast scrim
+  float sy = clamp(screenPos.y / max(screenSize.y, 1.0), 0.0, 1.0);
+  float scrim = sy < 0.45
+    ? mix(0.20, 0.02, sy / 0.45)
+    : mix(0.02, 0.40, (sy - 0.45) / 0.55);
+  return col * (1.0 - scrim);
 }
 
 half4 main(vec2 fragCoord) {
@@ -360,8 +396,10 @@ uniform vec2 cardSize;
 uniform vec2 cardOrigin;
 uniform vec2 screenSize;
 uniform float tintAlpha;
+uniform float heroMode;
+uniform vec4 heroRect;
 
-vec3 samplePhoto(vec2 screenPos) {
+vec2 coverUvToPx(vec2 screenPos) {
   vec2 uv = screenPos / max(screenSize, vec2(1.0));
   float screenAspect = screenSize.x / max(screenSize.y, 1.0);
   float imgAspect = imageSize.x / max(imageSize.y, 1.0);
@@ -373,8 +411,40 @@ vec3 samplePhoto(vec2 screenPos) {
     float scale = imgAspect / screenAspect;
     scaledUv.y = (uv.y - 0.5) * scale + 0.5;
   }
-  vec2 px = clamp(scaledUv, vec2(0.0), vec2(1.0)) * imageSize;
-  return image.eval(px).rgb;
+  return clamp(scaledUv, vec2(0.0), vec2(1.0)) * imageSize;
+}
+
+vec3 samplePhoto(vec2 screenPos) {
+  vec2 coverPx = coverUvToPx(screenPos);
+  if (heroMode < 0.5) {
+    return image.eval(coverPx).rgb;
+  }
+
+  float bOff = 28.0;
+  vec3 bleedCol = (
+    image.eval(coverPx).rgb +
+    image.eval(coverUvToPx(screenPos + vec2(bOff, 0.0))).rgb +
+    image.eval(coverUvToPx(screenPos - vec2(bOff, 0.0))).rgb +
+    image.eval(coverUvToPx(screenPos + vec2(0.0, bOff))).rgb +
+    image.eval(coverUvToPx(screenPos - vec2(0.0, bOff))).rgb
+  ) * 0.2;
+
+  vec2 hUv = (screenPos - heroRect.xy) / max(heroRect.zw, vec2(1.0));
+  float vy = smoothstep(0.0, 0.16, hUv.y) * (1.0 - smoothstep(0.84, 1.0, hUv.y));
+  float vx = heroRect.x > 2.0
+    ? smoothstep(0.0, 0.14, hUv.x) * (1.0 - smoothstep(0.86, 1.0, hUv.x))
+    : step(0.0, hUv.x) * step(hUv.x, 1.0);
+  float heroMask = clamp(vx * vy, 0.0, 1.0);
+
+  vec2 heroPx = clamp(hUv, vec2(0.0), vec2(1.0)) * imageSize;
+  vec3 heroCol = image.eval(heroPx).rgb;
+  vec3 col = mix(bleedCol, heroCol, heroMask);
+
+  float sy = clamp(screenPos.y / max(screenSize.y, 1.0), 0.0, 1.0);
+  float scrim = sy < 0.45
+    ? mix(0.20, 0.02, sy / 0.45)
+    : mix(0.02, 0.40, (sy - 0.45) / 0.55);
+  return col * (1.0 - scrim);
 }
 
 half4 main(vec2 fragCoord) {
