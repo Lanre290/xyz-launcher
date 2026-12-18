@@ -275,8 +275,11 @@ export const HomeScreen: React.FC = () => {
   const dynamicIslandTopOffset = isTablet
     ? insets.top + 6
     : displayCutout?.hasTopCutout && displayCutout.bottom > 0
-      ? Math.round(displayCutout.bottom) + 3
-      : Math.max(4, insets.top - 4);
+      ? Math.max(
+          2,
+          Math.round((displayCutout.top + displayCutout.bottom - 34) / 2)
+        )
+      : Math.max(2, Math.round((insets.top - 34) / 2));
 
   const scrollX = useSharedValue(0);
   const homeScale = useSharedValue(1);

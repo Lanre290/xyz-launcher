@@ -313,11 +313,13 @@ class GlassSystemOverlayService : Service() {
     val isTablet = widthDp >= 600f
     val statusBarRes = resources.getIdentifier("status_bar_height", "dimen", "android")
     val statusBarPx = if (statusBarRes > 0) resources.getDimensionPixelSize(statusBarRes) else dp(28f)
+    val pillHeightPx = dp(32f)
 
     if (isTablet) {
       return statusBarPx + dp(6f)
     }
 
+    // Center the compact pill directly inside the physical camera cutout / status bar strip
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       try {
         val cutout = wm.currentWindowMetrics.windowInsets.displayCutout
@@ -325,12 +327,13 @@ class GlassSystemOverlayService : Service() {
           it.bottom > 0 && it.top < metrics.heightPixels / 4
         }
         if (topRect != null) {
-          return topRect.bottom + dp(3f)
+          val centerY = (topRect.top + topRect.bottom) / 2
+          return (centerY - pillHeightPx / 2).coerceAtLeast(dp(2f))
         }
       } catch (_: Exception) {
       }
     }
-    return (statusBarPx - dp(4f)).coerceAtLeast(dp(6f))
+    return ((statusBarPx - pillHeightPx) / 2).coerceAtLeast(dp(2f))
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -357,10 +360,11 @@ class GlassSystemOverlayService : Service() {
         return super.onTouchEvent(event)
       }
     }
-    // Give outer padding so elevation shadow is never clipped by the window bounds
+    // Give horizontal/bottom padding for elevation shadow, but ZERO top padding
+    // so lp.y aligns the pill directly inside the camera cutout strip.
     root.clipChildren = false
     root.clipToPadding = false
-    root.setPadding(dp(14f), dp(6f), dp(14f), dp(18f))
+    root.setPadding(dp(14f), 0, dp(14f), dp(16f))
 
     val lp = WindowManager.LayoutParams(
       WindowManager.LayoutParams.WRAP_CONTENT,
@@ -370,8 +374,11 @@ class GlassSystemOverlayService : Service() {
       PixelFormat.TRANSLUCENT
     ).apply {
       gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-      y = (computeIslandTopOffsetPx() - dp(6f)).coerceAtLeast(0)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      y = computeIslandTopOffsetPx()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        layoutInDisplayCutoutMode =
+          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         layoutInDisplayCutoutMode =
           WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
       }
@@ -859,8 +866,8 @@ class GlassSystemOverlayService : Service() {
 
     if (!islandExpanded) {
       val wPx = dp(getCompactWidthDp(active.kind))
-      val hPx = dp(36f)
-      val rPx = dp(20f)
+      val hPx = dp(32f)
+      val rPx = dp(18f)
 
       val pill = FrameLayout(this).apply {
         background = GradientDrawable().apply {
@@ -882,9 +889,9 @@ class GlassSystemOverlayService : Service() {
       )
       outerRow.addView(pill)
 
-      // Detached Circular Split Bubble (36dp x 36dp) right next to compact pill!
+      // Detached Circular Split Bubble (32dp x 32dp) right next to compact pill!
       if (secondary != null) {
-        val bubbleSize = dp(36f)
+        val bubbleSize = dp(32f)
         val bubble = FrameLayout(this).apply {
           background = GradientDrawable().apply {
             setColor(Color.BLACK)
