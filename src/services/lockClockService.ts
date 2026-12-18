@@ -2,7 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LOCK_CLOCK_KEY = '@projectglass/lock_clock_v1';
 
-export type LockClockFontId = 'tall' | 'classic' | 'editorial' | 'mono';
+export type LockClockFontId =
+  | 'tall'
+  | 'classic'
+  | 'rounded'
+  | 'condensed'
+  | 'editorial'
+  | 'serif-light'
+  | 'italic'
+  | 'mono';
 export type LockClockMaterial = 'glass' | 'solid';
 
 export interface LockClockConfig {

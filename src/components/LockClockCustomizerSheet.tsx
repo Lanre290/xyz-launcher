@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -89,14 +89,44 @@ export interface LockClockCustomizerSheetProps {
 
 const FONT_TILES: Array<{
   id: LockClockFontId;
+  label: string;
   fontFamily?: string;
-  fontWeight: '200' | '400' | '600' | '700';
+  fontWeight: '200' | '300' | '400' | '500' | '600' | '700';
+  fontStyle?: 'normal' | 'italic';
   scaleY?: number;
+  scaleX?: number;
 }> = [
-  { id: 'tall', fontWeight: '600', scaleY: 1.32 },
-  { id: 'classic', fontWeight: '200' },
-  { id: 'editorial', fontFamily: 'serif', fontWeight: '700' },
-  { id: 'mono', fontFamily: 'monospace', fontWeight: '400' },
+  { id: 'tall', label: 'Tall', fontWeight: '600', scaleY: 1.24 },
+  {
+    id: 'classic',
+    label: 'Light',
+    fontFamily: Platform.OS === 'android' ? 'sans-serif-light' : undefined,
+    fontWeight: '200',
+  },
+  {
+    id: 'rounded',
+    label: 'Soft',
+    fontFamily: Platform.OS === 'android' ? 'sans-serif-medium' : undefined,
+    fontWeight: '700',
+    scaleX: 1.08,
+  },
+  {
+    id: 'condensed',
+    label: 'Poster',
+    fontFamily: Platform.OS === 'android' ? 'sans-serif-condensed' : undefined,
+    fontWeight: '700',
+    scaleY: 1.18,
+  },
+  { id: 'editorial', label: 'Serif', fontFamily: 'serif', fontWeight: '700' },
+  { id: 'serif-light', label: 'Classic', fontFamily: 'serif', fontWeight: '400' },
+  {
+    id: 'italic',
+    label: 'Italic',
+    fontFamily: 'serif',
+    fontWeight: '600',
+    fontStyle: 'italic',
+  },
+  { id: 'mono', label: 'Tech', fontFamily: 'monospace', fontWeight: '400' },
 ];
 
 export const LockClockCustomizerSheet: React.FC<
@@ -127,10 +157,13 @@ export const LockClockCustomizerSheet: React.FC<
           </Pressable>
         </View>
 
-        {/* 4 Font Preview Tiles ("12" x 4 — matching iOS 26.2) */}
-        <View style={styles.fontRow}>
+        {/* 8 Font Preview Tiles ("12" x 4x2 grid) */}
+        <View style={styles.fontGrid}>
           {FONT_TILES.map((tile) => {
             const active = config.font === tile.id;
+            const transforms: Array<{ scaleY: number } | { scaleX: number }> = [];
+            if (tile.scaleY) transforms.push({ scaleY: tile.scaleY });
+            if (tile.scaleX) transforms.push({ scaleX: tile.scaleX });
             return (
               <Pressable
                 key={tile.id}
@@ -146,12 +179,14 @@ export const LockClockCustomizerSheet: React.FC<
                     {
                       fontWeight: tile.fontWeight,
                       fontFamily: tile.fontFamily,
-                      transform: tile.scaleY ? [{ scaleY: tile.scaleY }] : undefined,
+                      fontStyle: tile.fontStyle ?? 'normal',
+                      transform: transforms.length > 0 ? transforms : undefined,
                     },
                   ]}
                 >
                   12
                 </Text>
+                <Text style={styles.fontTileLabel}>{tile.label}</Text>
               </Pressable>
             );
           })}
@@ -295,27 +330,34 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textPrimary,
   },
-  fontRow: {
+  fontGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   fontTile: {
-    flex: 1,
-    height: 52,
+    width: '23%',
+    height: 58,
     borderRadius: 15,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 1,
   },
   fontTileActive: {
     backgroundColor: 'rgba(255, 255, 255, 0.28)',
     borderColor: '#FFFFFF',
   },
   fontSample: {
-    fontSize: 22,
+    fontSize: 21,
     color: COLORS.textPrimary,
+  },
+  fontTileLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.72)',
   },
   sliderBlock: {
     gap: 4,

@@ -53,18 +53,61 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
 }
 
-function resolveSkiaFontFamily(fontId: LockClockFontId): string {
+function resolveSkiaFontSpec(fontId: LockClockFontId): {
+  fontFamily: string;
+  fontWeight: '300' | '400' | '500' | '600' | '700' | '800';
+  fontStyle: 'normal' | 'italic';
+} {
   switch (fontId) {
-    case 'editorial':
-      return 'serif';
-    case 'mono':
-      return 'monospace';
     case 'classic':
-      return Platform.OS === 'android' ? 'sans-serif-medium' : 'Helvetica Neue';
+      return {
+        fontFamily: Platform.OS === 'android' ? 'sans-serif-light' : 'Helvetica Neue',
+        fontWeight: '300',
+        fontStyle: 'normal',
+      };
+    case 'rounded':
+      return {
+        fontFamily: Platform.OS === 'android' ? 'sans-serif-medium' : 'Helvetica Neue',
+        fontWeight: '700',
+        fontStyle: 'normal',
+      };
+    case 'condensed':
+      return {
+        fontFamily: Platform.OS === 'android' ? 'sans-serif-condensed' : 'Helvetica Neue',
+        fontWeight: '700',
+        fontStyle: 'normal',
+      };
+    case 'editorial':
+      return {
+        fontFamily: 'serif',
+        fontWeight: '700',
+        fontStyle: 'normal',
+      };
+    case 'serif-light':
+      return {
+        fontFamily: 'serif',
+        fontWeight: '400',
+        fontStyle: 'normal',
+      };
+    case 'italic':
+      return {
+        fontFamily: 'serif',
+        fontWeight: '600',
+        fontStyle: 'italic',
+      };
+    case 'mono':
+      return {
+        fontFamily: 'monospace',
+        fontWeight: '500',
+        fontStyle: 'normal',
+      };
+    case 'tall':
     default:
-      // Full-bodied sans-serif so the 3D Liquid Glass bevel & internal caustic
-      // shine inside thick, sculptural numerals (just like Apple iOS 26)
-      return Platform.OS === 'android' ? 'sans-serif' : 'Helvetica Neue';
+      return {
+        fontFamily: Platform.OS === 'android' ? 'sans-serif' : 'Helvetica Neue',
+        fontWeight: '600',
+        fontStyle: 'normal',
+      };
   }
 }
 
@@ -91,20 +134,24 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
     const canvasWidth =
       width ?? Math.min(screenWidth - 16, isTablet ? 520 : screenWidth - 16);
 
-    const isTallStyle = config.font === 'tall';
-    const fontSize = isTallStyle ? 158 : config.font === 'mono' ? 116 : 142;
+    const isTallStyle = config.font === 'tall' || config.font === 'condensed';
+    const fontSize =
+      isTallStyle
+        ? 158
+        : config.font === 'mono'
+          ? 116
+          : config.font === 'rounded'
+            ? 148
+            : 142;
 
     const skiaFont = useMemo(() => {
       try {
+        const spec = resolveSkiaFontSpec(config.font);
         return matchFont({
-          fontFamily: resolveSkiaFontFamily(config.font),
+          fontFamily: spec.fontFamily,
           fontSize,
-          fontWeight:
-            config.font === 'editorial'
-              ? '700'
-              : config.font === 'tall'
-                ? '600'
-                : '500',
+          fontWeight: spec.fontWeight,
+          fontStyle: spec.fontStyle,
         });
       } catch {
         return null;
