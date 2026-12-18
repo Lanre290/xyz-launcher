@@ -134,6 +134,8 @@ class GlassSystemOverlayService : Service() {
   private var isScrubbingMedia = false
   private var liveMediaPosMs = 0L
   private var liveMediaDurMs = 0L
+  private var optimisticMediaPlaying: Boolean? = null
+  private var optimisticMediaUntilMs = 0L
 
   // Live tick views inside expanded/compact cards so 1s ticks NEVER rebuild the view hierarchy
   private var scrubLeftTimeTv: TextView? = null
@@ -498,6 +500,19 @@ class GlassSystemOverlayService : Service() {
       }
       val pos = ((media?.get("positionMs") as? Number)?.toLong()) ?: 0L
       val dur = ((media?.get("durationMs") as? Number)?.toLong()) ?: 0L
+      val rawPlaying = (media?.get("isPlaying") as? Boolean) ?: false
+      val hold = optimisticMediaPlaying
+      val effectivePlaying = if (hold != null && System.currentTimeMillis() < optimisticMediaUntilMs) {
+        if (rawPlaying == hold) {
+          optimisticMediaPlaying = null
+          rawPlaying
+        } else {
+          hold
+        }
+      } else {
+        optimisticMediaPlaying = null
+        rawPlaying
+      }
       list.add(
         OverlayActivity(
           id = "media:${media?.get("packageName")}",
@@ -507,7 +522,7 @@ class GlassSystemOverlayService : Service() {
           accentHex = "#FF6B9D",
           packageName = (media?.get("packageName") as? String).orEmpty(),
           artworkUri = artUri,
-          isPlaying = (media?.get("isPlaying") as? Boolean) ?: false,
+          isPlaying = effectivePlaying,
           durationMs = dur,
           positionMs = pos
         )
@@ -1299,6 +1314,7 @@ class GlassSystemOverlayService : Service() {
         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
       }
       centerControls.addView(createVectorHitBtn(VectorIcon.PREV, dp(24f), dp(14f)) {
+        optimisticMediaPlaying = null
         GlassNotificationListenerService.getInstance()
           ?.getActiveMediaController()
           ?.transportControls
@@ -1312,13 +1328,16 @@ class GlassSystemOverlayService : Service() {
         ) {
           val c = GlassNotificationListenerService.getInstance()?.getActiveMediaController()
           if (c != null) {
-            val currentlyPlaying = c.playbackState?.state == PlaybackState.STATE_PLAYING
-            if (currentlyPlaying) c.transportControls.pause() else c.transportControls.play()
-            handler.postDelayed({ refreshIslandState() }, 180L)
+            val targetPlaying = !active.isPlaying
+            optimisticMediaPlaying = targetPlaying
+            optimisticMediaUntilMs = System.currentTimeMillis() + 1400L
+            if (targetPlaying) c.transportControls.play() else c.transportControls.pause()
+            refreshIslandState()
           }
         }
       )
       centerControls.addView(createVectorHitBtn(VectorIcon.NEXT, dp(24f), dp(14f)) {
+        optimisticMediaPlaying = null
         GlassNotificationListenerService.getInstance()
           ?.getActiveMediaController()
           ?.transportControls

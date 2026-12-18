@@ -88,6 +88,35 @@ export function useDynamicIsland(enabled: boolean) {
   const prevChargingRef = useRef<boolean | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notifDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const optimisticPlayRef = useRef<{
+    expected: boolean;
+    expiresAt: number;
+  } | null>(null);
+  const reconcilePlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+
+  const applyMediaSession = useCallback((next: ActiveMediaSession | null) => {
+    if (!next) {
+      optimisticPlayRef.current = null;
+      setMedia(null);
+      return;
+    }
+    const hold = optimisticPlayRef.current;
+    if (hold) {
+      if (Date.now() < hold.expiresAt) {
+        if (next.isPlaying === hold.expected) {
+          optimisticPlayRef.current = null;
+          setMedia(next);
+        } else {
+          setMedia({ ...next, isPlaying: hold.expected });
+        }
+        return;
+      }
+      optimisticPlayRef.current = null;
+    }
+    setMedia(next);
+  }, []);
 
   const triggerChargingFlash = useCallback(() => {
     setChargingFlash(true);
@@ -227,7 +256,7 @@ export function useDynamicIsland(enabled: boolean) {
       try {
         const granted = await NotificationsBridge.isAccessEnabled();
         if (!granted) {
-          setMedia(null);
+          applyMediaSession(null);
           setNotifications([]);
           return;
         }
@@ -235,13 +264,13 @@ export function useDynamicIsland(enabled: boolean) {
           NotificationsBridge.getActiveMediaSession(),
           NotificationsBridge.getActiveNotifications(),
         ]);
-        setMedia(session);
+        applyMediaSession(session);
         handleIncomingNotifications(notifs);
       } catch {
         // Non-fatal
       }
     }
-  }, [enabled, handleIncomingNotifications]);
+  }, [enabled, handleIncomingNotifications, applyMediaSession]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -266,7 +295,7 @@ export function useDynamicIsland(enabled: boolean) {
     const unsubMedia = isNotificationsModuleAvailable
       ? NotificationsBridge.subscribeMediaSessionChanged(() => {
           NotificationsBridge.getActiveMediaSession()
-            .then(setMedia)
+            .then(applyMediaSession)
             .catch(() => {});
         })
       : () => {};
@@ -293,6 +322,8 @@ export function useDynamicIsland(enabled: boolean) {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (timerDoneFlashRef.current) clearTimeout(timerDoneFlashRef.current);
       if (notifDebounceRef.current) clearTimeout(notifDebounceRef.current);
+      if (reconcilePlayTimerRef.current)
+        clearTimeout(reconcilePlayTimerRef.current);
       unsubBattery();
       unsubMedia();
       unsubNotifs();
@@ -586,32 +617,54 @@ export function useDynamicIsland(enabled: boolean) {
   ]);
 
   const playPause = useCallback(async () => {
+    setMedia((prev) => {
+      if (!prev) return prev;
+      const target = !prev.isPlaying;
+      optimisticPlayRef.current = {
+        expected: target,
+        expiresAt: Date.now() + 1400,
+      };
+      return { ...prev, isPlaying: target };
+    });
+
     const ok = await NotificationsBridge.mediaPlayPause();
-    if (ok) {
-      setMedia((prev) =>
-        prev ? { ...prev, isPlaying: !prev.isPlaying } : prev
-      );
-      setTimeout(() => {
-        NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
-          .catch(() => {});
-      }, 250);
+    if (!ok) {
+      optimisticPlayRef.current = null;
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
+      return;
     }
-  }, []);
+
+    if (reconcilePlayTimerRef.current)
+      clearTimeout(reconcilePlayTimerRef.current);
+    reconcilePlayTimerRef.current = setTimeout(() => {
+      optimisticPlayRef.current = null;
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
+    }, 1450);
+  }, [applyMediaSession]);
 
   const nextTrack = useCallback(async () => {
+    optimisticPlayRef.current = null;
     await NotificationsBridge.mediaNext();
     setTimeout(() => {
-      NotificationsBridge.getActiveMediaSession().then(setMedia).catch(() => {});
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
     }, 300);
-  }, []);
+  }, [applyMediaSession]);
 
   const previousTrack = useCallback(async () => {
+    optimisticPlayRef.current = null;
     await NotificationsBridge.mediaPrevious();
     setTimeout(() => {
-      NotificationsBridge.getActiveMediaSession().then(setMedia).catch(() => {});
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
     }, 300);
-  }, []);
+  }, [applyMediaSession]);
 
   const seekTo = useCallback(async (positionMs: number) => {
     setMedia((prev) => (prev ? { ...prev, positionMs } : prev));

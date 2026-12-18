@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
   ActiveMediaSession,
@@ -13,6 +13,33 @@ export function useNotificationsAndMedia(active: boolean) {
     []
   );
   const [media, setMedia] = useState<ActiveMediaSession | null>(null);
+  const optimisticPlayRef = useRef<{
+    expected: boolean;
+    expiresAt: number;
+  } | null>(null);
+  const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const applyMediaSession = useCallback((next: ActiveMediaSession | null) => {
+    if (!next) {
+      optimisticPlayRef.current = null;
+      setMedia(null);
+      return;
+    }
+    const hold = optimisticPlayRef.current;
+    if (hold) {
+      if (Date.now() < hold.expiresAt) {
+        if (next.isPlaying === hold.expected) {
+          optimisticPlayRef.current = null;
+          setMedia(next);
+        } else {
+          setMedia({ ...next, isPlaying: hold.expected });
+        }
+        return;
+      }
+      optimisticPlayRef.current = null;
+    }
+    setMedia(next);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!isNotificationsModuleAvailable) return;
@@ -20,7 +47,7 @@ export function useNotificationsAndMedia(active: boolean) {
     setAccessEnabled(granted);
     if (!granted) {
       setNotifications([]);
-      setMedia(null);
+      applyMediaSession(null);
       return;
     }
     const [notifs, session] = await Promise.all([
@@ -28,8 +55,8 @@ export function useNotificationsAndMedia(active: boolean) {
       NotificationsBridge.getActiveMediaSession(),
     ]);
     setNotifications(notifs);
-    setMedia(session);
-  }, []);
+    applyMediaSession(session);
+  }, [applyMediaSession]);
 
   useEffect(() => {
     if (!active) return;
@@ -46,14 +73,14 @@ export function useNotificationsAndMedia(active: boolean) {
     const t1 = setTimeout(() => {
       NotificationsBridge.getActiveMediaSession()
         .then((next) => {
-          if (next?.artworkUri) setMedia(next);
+          if (next?.artworkUri) applyMediaSession(next);
         })
         .catch(() => {});
     }, 450);
     const t2 = setTimeout(() => {
       NotificationsBridge.getActiveMediaSession()
         .then((next) => {
-          if (next?.artworkUri) setMedia(next);
+          if (next?.artworkUri) applyMediaSession(next);
         })
         .catch(() => {});
     }, 1300);
@@ -72,7 +99,7 @@ export function useNotificationsAndMedia(active: boolean) {
     const unsubMedia = NotificationsBridge.subscribeMediaSessionChanged(() => {
       if (active) {
         NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
+          .then(applyMediaSession)
           .catch(() => {});
       }
     });
@@ -83,11 +110,12 @@ export function useNotificationsAndMedia(active: boolean) {
     });
 
     return () => {
+      if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
       unsubNotifs();
       unsubMedia();
       appSub.remove();
     };
-  }, [active, refresh]);
+  }, [active, refresh, applyMediaSession]);
 
   const dismissNotification = useCallback(async (key: string) => {
     setNotifications((prev) => prev.filter((n) => n.key !== key));
@@ -104,55 +132,75 @@ export function useNotificationsAndMedia(active: boolean) {
   }, []);
 
   const playPause = useCallback(async () => {
+    setMedia((prev) => {
+      if (!prev) return prev;
+      const target = !prev.isPlaying;
+      optimisticPlayRef.current = {
+        expected: target,
+        expiresAt: Date.now() + 1400,
+      };
+      return { ...prev, isPlaying: target };
+    });
+
     const ok = await NotificationsBridge.mediaPlayPause();
-    if (ok) {
-      setMedia((prev) =>
-        prev ? { ...prev, isPlaying: !prev.isPlaying } : prev
-      );
-      setTimeout(() => {
-        NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
-          .catch(() => {});
-      }, 250);
+    if (!ok) {
+      optimisticPlayRef.current = null;
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
+      return false;
     }
-    return ok;
-  }, []);
+
+    if (reconcileTimerRef.current) clearTimeout(reconcileTimerRef.current);
+    reconcileTimerRef.current = setTimeout(() => {
+      optimisticPlayRef.current = null;
+      NotificationsBridge.getActiveMediaSession()
+        .then(applyMediaSession)
+        .catch(() => {});
+    }, 1450);
+    return true;
+  }, [applyMediaSession]);
 
   const nextTrack = useCallback(async () => {
+    optimisticPlayRef.current = null;
     const ok = await NotificationsBridge.mediaNext();
     if (ok) {
       setTimeout(() => {
         NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
+          .then(applyMediaSession)
           .catch(() => {});
       }, 300);
     }
     return ok;
-  }, []);
+  }, [applyMediaSession]);
 
   const previousTrack = useCallback(async () => {
+    optimisticPlayRef.current = null;
     const ok = await NotificationsBridge.mediaPrevious();
     if (ok) {
       setTimeout(() => {
         NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
+          .then(applyMediaSession)
           .catch(() => {});
       }, 300);
     }
     return ok;
-  }, []);
+  }, [applyMediaSession]);
 
-  const triggerCustomAction = useCallback(async (actionId: string) => {
-    const ok = await NotificationsBridge.mediaCustomAction(actionId);
-    if (ok) {
-      setTimeout(() => {
-        NotificationsBridge.getActiveMediaSession()
-          .then(setMedia)
-          .catch(() => {});
-      }, 280);
-    }
-    return ok;
-  }, []);
+  const triggerCustomAction = useCallback(
+    async (actionId: string) => {
+      const ok = await NotificationsBridge.mediaCustomAction(actionId);
+      if (ok) {
+        setTimeout(() => {
+          NotificationsBridge.getActiveMediaSession()
+            .then(applyMediaSession)
+            .catch(() => {});
+        }, 280);
+      }
+      return ok;
+    },
+    [applyMediaSession]
+  );
 
   return {
     available: isNotificationsModuleAvailable,
