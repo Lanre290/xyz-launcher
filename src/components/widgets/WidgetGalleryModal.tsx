@@ -32,6 +32,7 @@ export interface WidgetGalleryModalProps {
   visible: boolean;
   deck: WidgetSlotConfig[];
   accentColor: string;
+  pageNumber?: number;
   onAddWidget: (type: WidgetType) => void;
   onAddSmartStack: () => void;
   onStackOntoSlot: (slotId: string, type: WidgetType) => void;
@@ -44,6 +45,7 @@ export const WidgetGalleryModal: React.FC<WidgetGalleryModalProps> = ({
   visible,
   deck,
   accentColor,
+  pageNumber,
   onAddWidget,
   onAddSmartStack,
   onStackOntoSlot,
@@ -82,7 +84,11 @@ export const WidgetGalleryModal: React.FC<WidgetGalleryModalProps> = ({
             contentStyle={styles.content}
           >
             <View style={styles.header}>
-              <Text style={styles.title}>Widgets & Smart Stack</Text>
+              <Text style={styles.title}>
+                {pageNumber
+                  ? `Widgets · Page ${pageNumber}`
+                  : 'Widgets & Smart Stack'}
+              </Text>
               <Pressable onPress={onClose} hitSlop={10}>
                 <Ionicons name="close" size={22} color={COLORS.textSecondary} />
               </Pressable>

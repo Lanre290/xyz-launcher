@@ -41,6 +41,8 @@ export interface WidgetSlotConfig {
   size: WidgetSize;
   glassStyle: WidgetGlassStyle;
   items: WidgetItemConfig[];
+  /** Zero-based Home Screen page index (defaults to 0 if omitted) */
+  pageIndex?: number;
 }
 
 export interface TodoItem {

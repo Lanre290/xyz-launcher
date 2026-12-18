@@ -742,6 +742,11 @@ export const HomeScreen: React.FC = () => {
     [prefs.customLabels, handleUpdatePrefs]
   );
 
+  const targetWidgetPage =
+    activePage >= homePages.length
+      ? 0
+      : Math.max(0, Math.min(homePages.length - 1, activePage));
+
   const handleAddWidget = useCallback(
     (type: WidgetType) => {
       const meta = WIDGET_CATALOG.find((w) => w.type === type);
@@ -750,6 +755,7 @@ export const HomeScreen: React.FC = () => {
         size: meta?.defaultSize ?? '2x2',
         glassStyle: 'clear',
         items: [{ id: `item-${Date.now()}`, type }],
+        pageIndex: targetWidgetPage,
       };
       setWidgetDeck((prev) => {
         const next = [...prev, newSlot];
@@ -757,7 +763,7 @@ export const HomeScreen: React.FC = () => {
         return next;
       });
     },
-    []
+    [targetWidgetPage]
   );
 
   const handleAddSmartStack = useCallback(() => {
@@ -771,13 +777,14 @@ export const HomeScreen: React.FC = () => {
         { id: `item-${now}-2`, type: 'battery' },
         { id: `item-${now}-3`, type: 'alarm' },
       ],
+      pageIndex: targetWidgetPage,
     };
     setWidgetDeck((prev) => {
       const next = [...prev, newSlot];
       saveWidgetDeck(next);
       return next;
     });
-  }, []);
+  }, [targetWidgetPage]);
 
   const handleStackOntoSlot = useCallback((slotId: string, type: WidgetType) => {
     setWidgetDeck((prev) => {
@@ -810,6 +817,7 @@ export const HomeScreen: React.FC = () => {
               androidWidgetLabel: provider.label,
             },
           ],
+          pageIndex: targetWidgetPage,
         };
         setWidgetDeck((prev) => {
           const next = [...prev, newSlot];
@@ -818,7 +826,7 @@ export const HomeScreen: React.FC = () => {
         });
       }
     },
-    []
+    [targetWidgetPage]
   );
 
   const handleCycleWidgetSize = useCallback((slotId: string) => {
@@ -1198,6 +1206,12 @@ export const HomeScreen: React.FC = () => {
     setLockCoverVisible(true);
   }, []);
 
+  const openWidgetsFromLongPress = useCallback(() => {
+    hapticMedium();
+    setEditMode(true);
+    setWidgetGalleryVisible(true);
+  }, []);
+
   const handleUpdateGestureConfig = useCallback((next: GestureConfig) => {
     setGestureConfig(next);
     saveGestureConfig(next);
@@ -1393,12 +1407,21 @@ export const HomeScreen: React.FC = () => {
       }
     });
 
+    const longPressToAddWidget = Gesture.LongPress()
+      .enabled(!isOnAppLibrary)
+      .minDuration(480)
+      .maxDistance(18)
+      .onStart(() => {
+        runOnJS(openWidgetsFromLongPress)();
+      });
+
     return Gesture.Simultaneous(
       singleFingerVertical,
       twoFingerDown,
       threeFingerSwipe,
       doubleTap,
-      pinchToEdit
+      pinchToEdit,
+      longPressToAddWidget
     );
   }, [
     editMode,
@@ -1406,6 +1429,7 @@ export const HomeScreen: React.FC = () => {
     gestureConfig.mappings,
     openControlCentreFromGesture,
     openLockCoverFromGesture,
+    openWidgetsFromLongPress,
     executeGestureAction,
     screenWidth,
   ]);
@@ -1575,7 +1599,11 @@ export const HomeScreen: React.FC = () => {
           onScroll={scrollHandler}
           style={styles.pager}
         >
-          {homePages.map((pageEntries, pageIndex) => (
+          {homePages.map((pageEntries, pageIndex) => {
+            const pageWidgets = widgetDeck.filter(
+              (slot) => (slot.pageIndex ?? 0) === pageIndex
+            );
+            return (
             <AnimatedHomePage
               key={`page-${pageIndex}`}
               pageIndex={pageIndex}
@@ -1584,37 +1612,40 @@ export const HomeScreen: React.FC = () => {
               transitionStyle={prefs.pageTransition}
             >
               {pageIndex === 0 && (
-                <>
-                  <GlassClockWidget
-                    appCount={visibleApps.length}
-                    iconStyle={prefs.iconStyle}
-                    onToggleIconStyle={handleToggleIconStyle}
-                    onOpenWallpaper={() => setWallpaperSheetVisible(true)}
-                    onOpenNotifications={() => {
-                      hapticLight();
-                      setLockCoverVisible(true);
-                    }}
-                    onOpenControlCentre={() => {
-                      hapticLight();
-                      setControlCentreVisible(true);
-                    }}
-                  />
-                  {widgetDeck.length > 0 && (
-                    <View style={styles.widgetDeckWrap}>
-                      {widgetDeck.map((slot) => (
-                        <SmartStackCard
-                          key={slot.id}
-                          slot={slot}
-                          editMode={editMode}
-                          ctx={widgetRenderCtx}
-                          onCycleSize={handleCycleWidgetSize}
-                          onCycleGlassStyle={handleCycleWidgetGlassStyle}
-                          onRemoveSlot={handleRemoveWidgetSlot}
-                        />
-                      ))}
-                    </View>
-                  )}
-                </>
+                <GlassClockWidget
+                  appCount={visibleApps.length}
+                  iconStyle={prefs.iconStyle}
+                  onToggleIconStyle={handleToggleIconStyle}
+                  onOpenWallpaper={() => setWallpaperSheetVisible(true)}
+                  onOpenNotifications={() => {
+                    hapticLight();
+                    setLockCoverVisible(true);
+                  }}
+                  onOpenControlCentre={() => {
+                    hapticLight();
+                    setControlCentreVisible(true);
+                  }}
+                />
+              )}
+              {pageWidgets.length > 0 && (
+                <View
+                  style={[
+                    styles.widgetDeckWrap,
+                    pageIndex > 0 && styles.widgetDeckPageTop,
+                  ]}
+                >
+                  {pageWidgets.map((slot) => (
+                    <SmartStackCard
+                      key={slot.id}
+                      slot={slot}
+                      editMode={editMode}
+                      ctx={widgetRenderCtx}
+                      onCycleSize={handleCycleWidgetSize}
+                      onCycleGlassStyle={handleCycleWidgetGlassStyle}
+                      onRemoveSlot={handleRemoveWidgetSlot}
+                    />
+                  ))}
+                </View>
               )}
 
               {loading && pageIndex === 0 ? (
@@ -1709,7 +1740,8 @@ export const HomeScreen: React.FC = () => {
                 </View>
               )}
             </AnimatedHomePage>
-          ))}
+            );
+          })}
 
           {/* Rightmost Page: iOS-style App Library */}
           <Animated.View
@@ -1851,6 +1883,7 @@ export const HomeScreen: React.FC = () => {
         visible={widgetGalleryVisible}
         deck={widgetDeck}
         accentColor={activeAccent}
+        pageNumber={targetWidgetPage + 1}
         onAddWidget={handleAddWidget}
         onAddSmartStack={handleAddSmartStack}
         onStackOntoSlot={handleStackOntoSlot}
@@ -2348,6 +2381,9 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
+  },
+  widgetDeckPageTop: {
+    marginTop: SPACING.sm,
   },
   bottomControlsRow: {
     alignItems: 'center',
