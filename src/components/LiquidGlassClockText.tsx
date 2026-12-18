@@ -195,14 +195,14 @@ export const LiquidGlassClockText: React.FC<LiquidGlassClockTextProps> =
     const intensity = Math.max(0.06, Math.min(1, config.glassIntensity));
     const isSolid = config.material === 'solid';
 
-    // Sculptural tall glass proportions: bold, thick strokes that keep pillowy 3D depth
+    // Sculptural tall glass proportions: allow ultra-long iOS 26 elongation
     const rawStretchY = isTallStyle
-      ? Math.max(1.25, Math.min(2.15, config.stretchY * 0.86))
-      : Math.max(1.0, Math.min(1.55, config.stretchY * 0.68));
+      ? Math.max(1.15, Math.min(3.35, config.stretchY))
+      : Math.max(1.0, Math.min(2.65, config.stretchY * 0.84));
 
     const maxCanvasHeight = Math.min(
-      isTablet ? 360 : 320,
-      Math.round(screenHeight * 0.37)
+      isTablet ? 540 : 480,
+      Math.round(screenHeight * 0.56)
     );
     const effectiveStretchY = Math.min(
       rawStretchY,

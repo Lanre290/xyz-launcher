@@ -134,7 +134,7 @@ export const LockClockCustomizerSheet: React.FC<
 > = ({ visible, config, onUpdate, onClose }) => {
   if (!visible) return null;
 
-  const stretchNorm = Math.max(0, Math.min(1, (config.stretchY - 1.2) / 1.15));
+  const stretchNorm = Math.max(0, Math.min(1, (config.stretchY - 1.15) / 2.10));
 
   return (
     <View style={styles.sheetWrap}>
@@ -197,7 +197,7 @@ export const LockClockCustomizerSheet: React.FC<
           label="Clock Height"
           value={stretchNorm}
           onChange={(ratio) =>
-            onUpdate({ stretchY: Number((1.2 + ratio * 1.15).toFixed(2)) })
+            onUpdate({ stretchY: Number((1.15 + ratio * 2.10).toFixed(2)) })
           }
         />
 
